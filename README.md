@@ -32,6 +32,18 @@ The clock opens on the first secondary display, or the primary display if it is 
 
 Settings are saved under `%LOCALAPPDATA%\DesktopClock\settings.json` after a short delay. Missing or malformed files fall back to defaults. Use **Reset to defaults** in Settings to restore the initial configuration.
 
+## Dashboard
+
+Choose **Dashboard…** from Settings or the tray, enable Desktop mode and click Apply. Click **+** to add an application, Windows shortcut, folder, file or HTTP(S) address. Right-click a tile to edit or remove it. Shortcuts stay separate from read-only mod data.
+
+Open **Layout editor** to move or resize shortcuts and the + tile. Custom tiles remain visible across pages. **Reset element** returns a tile to the automatic row. Double-click a shortcut to style it independently. Edit shortcut also supports PNG, JPEG and ICO icons.
+
+Use **Dashboard → Tile appearance and animations** to set a preset, colors, labels, glow, hover and press effects or automatic row sizing. The Summon tab controls tile and background fades, zoom, stagger and easing. Try Replay animation, then click OK and Apply.
+
+Use **Ctrl+Alt+K** or your chosen hotkey to bring the dashboard over ordinary windows on the selected monitor. Click a shortcut to open it. Click outside the tiles, press Escape or repeat the hotkey to return. Right-click for the dashboard menu. The summoned background has independent opacity from 1–100% so an outside click is consumed even over a transparent desktop.
+
+Desktop mode uses a low window position behind other apps. It does not replace the Windows shell. Show Desktop may hide it. The tray menu can summon it again. The clock-only Always on top and visibility hotkey preferences are suspended until you disable Dashboard.
+
 ## Mods and live text
 
 Open **Mods** in the tray or Settings. Choose **+ Static text** for a label that needs no file, or **+ File widget** to display data from another app. Name the widget, browse to a file, and check its preview. For JSON and CSV, **Insert field** lists up to 100 fields. Double-click a widget to edit it later.
@@ -83,10 +95,13 @@ Use the .NET 10 SDK on Windows x64. From the project root in PowerShell, use the
 $dotnet = if (Test-Path .tools/dotnet.exe) { '.tools/dotnet.exe' } else { 'dotnet' }
 & $dotnet build -c Release
 & $dotnet run --project Tests -c Release
+& $dotnet run --project Tests -c Release -- --interactive
 & $dotnet run -c Release
 ```
 
 The smoke test briefly opens Settings with in-memory options, creates off-screen clock windows and writes a style preview to `Tests/bin/Release/net10.0-windows/win-x64/styles.png`. It checks timer boundaries, validation, display selection, window bounds, visibility and GDI object counts. Off-screen rendering can skip display work.
+
+Use the interactive variant for foreground testing. Click OK to give the test process input focus and let it run without switching applications. It repeats Settings openings and restores, checks native keyboard focus, simulates menu activation returning to the previous window and verifies that a different window can take focus. The full suite follows. A synthetic menu click from a background process alone may lack Windows foreground permission.
 
 ## Publish
 

@@ -5,12 +5,12 @@ sealed partial class ClockApplicationContext
     void OpenPlacement(Form? owner)
     {
         var display = DisplayService.Resolve(screens, settings);
-        using var editor = new PlacementForm(settings, display?.Bounds.Size ?? new Size(16, 9),
+        using var editor = new PlacementForm(settings, display?.Bounds.Size ?? new Size(1920, 1080),
             draft =>
             {
                 sources.Configure(draft.Widgets);
                 clock.Apply(draft, DisplayService.Resolve(screens, draft));
-            });
+            }, clock.DeviceDpi, display == null ? 0 : Math.Max(0, display.Bounds.Bottom - Screen.FromRectangle(display.Bounds).WorkingArea.Bottom));
         sources.Configure(settings.Widgets);
         DataChanged += editor.RefreshData;
         DialogResult result;
@@ -20,6 +20,7 @@ sealed partial class ClockApplicationContext
             Change(s =>
             {
                 s.Widgets = editor.Draft.Widgets;
+                s.Shortcuts = editor.Draft.Shortcuts;
                 s.Placements = editor.Draft.Placements;
                 s.GlobalScale = editor.Draft.GlobalScale;
                 s.SnapToGrid = editor.Draft.SnapToGrid;
@@ -34,6 +35,7 @@ sealed partial class PlacementForm : Form
     internal ClockSettings Draft { get; private set; }
     readonly Action<ClockSettings> previewClock;
     readonly ClockRenderer renderer = new();
+    readonly TileStrip tiles = new();
     readonly Panel surface = new BufferedPanel();
     readonly ListBox parts = new();
     readonly NumericUpDown[] coordinates = new NumericUpDown[5];
@@ -45,7 +47,7 @@ sealed partial class PlacementForm : Form
     bool loading;
     string Key => (string)parts.SelectedItem!;
 
-    public PlacementForm(ClockSettings options, Size display, Action<ClockSettings> previewClock)
+    public PlacementForm(ClockSettings options, Size display, Action<ClockSettings> previewClock, int dpi = 96, int bottom = 0)
     {
         Draft = options with { };
         this.previewClock = previewClock;
@@ -97,6 +99,11 @@ sealed partial class PlacementForm : Form
         {
             var now = DateTime.Now;
             renderer.Draw(e.Graphics, surface.ClientSize, Draft, now, preview: true);
+            if (Draft.Dashboard)
+            {
+                tiles.Arrange(Draft, true, display, dpi, bottom);
+                tiles.Draw(e.Graphics, renderer, (float)surface.Width / display.Width);
+            }
             DrawGuides(e.Graphics);
             timer.Interval = ClockMotion.At(now, Draft).NextDelay;
             timer.Start();
@@ -120,6 +127,7 @@ sealed partial class PlacementForm : Form
             Remember();
             Draft = Draft with { GlobalScale = zoom.Value };
             RefreshPreview();
+            if (parts.SelectedIndex >= 0 && Key.StartsWith("tile:") && !Draft.Placements.ContainsKey(Key)) LoadElement();
         };
         ActionButton("100%", 636, 270, 112, () => global.Value = 100);
         var snap = new CheckBox { Text = "Snap to grid", Location = new(16, 309), AutoSize = true, Checked = Draft.SnapToGrid };
@@ -162,15 +170,15 @@ sealed partial class PlacementForm : Form
             var copy = new Dictionary<string, Placement>(Draft.Placements);
             copy.Remove(Key);
             Draft = Draft with { Placements = copy };
-            LoadElement();
             RefreshPreview();
+            LoadElement();
         });
         ActionButton("←", 494, 430, 42, () => MoveBy(-1, 0));
         ActionButton("→", 540, 430, 42, () => MoveBy(1, 0));
         ActionButton("↑", 586, 430, 42, () => MoveBy(0, -1));
         ActionButton("↓", 632, 430, 42, () => MoveBy(0, 1));
         Caption("One digit is 70 × 100 units. X increases rightward and Y downward.", 238, 474);
-        Caption("Right-click a layer for alignment and ordering. Double-click a widget to edit.", 238, 496);
+        Caption("Right-click to align. Double-click a widget or shortcut to edit.", 238, 496);
         Controls.Add(message);
         ActionButton("Reset all positions and zoom", 16, 572, 208, () =>
         {
@@ -179,8 +187,8 @@ sealed partial class PlacementForm : Form
             restoring = true;
             global.Value = 100;
             restoring = false;
-            LoadElement();
             RefreshPreview();
+            LoadElement();
         });
         CancelButton = ActionButton("Cancel", 506, 572, 110, () => DialogResult = DialogResult.Cancel);
         done = ActionButton("Apply", 626, 572, 122, () => DialogResult = DialogResult.OK);
@@ -223,11 +231,18 @@ sealed partial class PlacementForm : Form
     void LoadElement()
     {
         if (parts.SelectedIndex < 0) return;
+        if (Key.StartsWith("tile:") && !tiles.Visible(Key))
+        {
+            int index = Draft.Shortcuts.FindIndex(t => t.Key == Key);
+            if (index >= 0) tiles.ShowPage(index);
+            surface.Refresh();
+        }
         SyncToolbar();
         loading = true;
         var p = Draft.Placements.TryGetValue(Key, out var custom) ? custom : Placement.From(renderer.Defaults[Key]);
         float[] values = [p.Left, p.Top, p.Right, p.Bottom, p.Scale];
-        for (int i = 0; i < values.Length; i++) coordinates[i].Value = Math.Round((decimal)values[i], 1);
+        for (int i = 0; i < values.Length; i++)
+            coordinates[i].Value = Math.Clamp(Math.Round((decimal)values[i], 1), coordinates[i].Minimum, coordinates[i].Maximum);
         loading = false;
         ValidateBox(true);
         surface.Invalidate();
@@ -270,7 +285,7 @@ sealed partial class PlacementForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { timer.Dispose(); renderer.Dispose(); }
+        if (disposing) { timer.Dispose(); tiles.Clear(); renderer.Dispose(); }
         base.Dispose(disposing);
     }
 

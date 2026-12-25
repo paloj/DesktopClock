@@ -9,6 +9,15 @@ sealed partial class PlacementForm
     internal void RefreshData() => surface.Invalidate();
 
     Widget? SelectedWidget() => parts.SelectedIndex < 0 ? null : Draft.Widgets.FirstOrDefault(w => w.Key == Key);
+    ShortcutTile? SelectedTile() => parts.SelectedIndex < 0 ? null : Draft.Shortcuts.FirstOrDefault(t => t.Key == Key);
+
+    void SetTileStyle(ShortcutTile tile, TileStyle? style)
+    {
+        Remember();
+        Draft = Draft with { Shortcuts = Draft.Shortcuts.Select(t =>
+            t.Id == tile.Id ? t with { Appearance = style } : t).ToList() };
+        RefreshPreview();
+    }
 
     void BuildToolbar()
     {
@@ -19,6 +28,11 @@ sealed partial class PlacementForm
         editWidget = Studio.Button(this, "Edit widget", 348, 11, 105, () =>
         {
             if (SelectedWidget() is { } w) EditWidget(w);
+            else if (SelectedTile() is { } tile)
+            {
+                using var editor = new TileStyleEditor(tile.Appearance ?? Draft.TileAppearance, Draft.SummonAnimation, true);
+                if (editor.ShowDialog(this) == DialogResult.OK) SetTileStyle(tile, editor.Style);
+            }
         });
         duplicateWidget = Studio.Button(this, "Duplicate", 459, 11, 99, () =>
         {
@@ -42,13 +56,16 @@ sealed partial class PlacementForm
             if (e.Index < 0) return;
             var key = (string)parts.Items[e.Index]!;
             var widget = Draft.Widgets.FirstOrDefault(w => w.Key == key);
+            var tile = Draft.Shortcuts.FirstOrDefault(t => t.Key == key);
+            string title = key == ShortcutTile.AddKey ? "＋  Add shortcut" : tile != null ? "▣  " + tile.Name :
+                widget == null ? key : "◆  " + widget.Name;
             bool selected = e.State.HasFlag(DrawItemState.Selected);
             using var brush = new SolidBrush(selected ? Studio.Accent : Color.White);
             e.Graphics.FillRectangle(brush, e.Bounds);
             var bounds = e.Bounds;
             bounds.X += 7;
             bounds.Width -= 12;
-            TextRenderer.DrawText(e.Graphics, widget == null ? key : "◆  " + widget.Name, parts.Font, bounds,
+            TextRenderer.DrawText(e.Graphics, title, parts.Font, bounds,
                 selected ? Color.White : widget == null ? Studio.Ink : Studio.Accent,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         };
@@ -113,9 +130,16 @@ sealed partial class PlacementForm
         commands.Items.Add("Bring to front", null, (_, _) => Arrange(true));
         commands.Items.Add("Send behind other widgets", null, (_, _) => Arrange(false));
         commands.Items.Add("Remove widget", null, (_, _) => Arrange(null));
+        var customize = commands.Items.Add("Tile appearance…", null, (_, _) => editWidget.PerformClick());
+        var inherit = commands.Items.Add("Use global appearance", null, (_, _) =>
+        {
+            if (SelectedTile() is { } tile) SetTileStyle(tile, null);
+        });
         commands.Opening += (_, _) =>
         {
             for (int i = 1; i < commands.Items.Count; i++) commands.Items[i].Visible = SelectedWidget() != null;
+            customize.Visible = SelectedTile() != null;
+            inherit.Visible = SelectedTile()?.Appearance != null;
         };
     }
 
@@ -141,6 +165,11 @@ sealed partial class PlacementForm
         foreach (string part in Placement.Names)
             if (renderer.Defaults.ContainsKey(part)) parts.Items.Add(part);
         foreach (var w in Draft.Widgets.Where(w => w.Enabled)) parts.Items.Add(w.Key);
+        if (Draft.Dashboard)
+        {
+            foreach (var tile in Draft.Shortcuts) parts.Items.Add(tile.Key);
+            parts.Items.Add(ShortcutTile.AddKey);
+        }
         parts.SelectedIndex = key == null ? 0 : Math.Max(0, parts.Items.IndexOf(key));
         parts.EndUpdate();
     }
@@ -166,7 +195,9 @@ sealed partial class PlacementForm
 
     void SyncToolbar()
     {
-        editWidget.Enabled = duplicateWidget.Enabled = SelectedWidget() != null;
+        duplicateWidget.Enabled = SelectedWidget() != null;
+        editWidget.Text = SelectedTile() == null ? "Edit widget" : "Tile style";
+        editWidget.Enabled = duplicateWidget.Enabled || SelectedTile() != null;
         undoButton.Enabled = undo.Count > 0;
         redoButton.Enabled = redo.Count > 0;
     }

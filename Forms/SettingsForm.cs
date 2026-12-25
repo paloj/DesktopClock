@@ -8,6 +8,8 @@ sealed partial class ClockApplicationContext
 
     void OpenSettings()
     {
+        var previous = GetForegroundWindow();
+        var input = LastInputTime();
         var form = dialog is { IsDisposed: false } ? dialog : CreateSettings();
         if (!form.Visible) form.Show();
         if (form.WindowState == FormWindowState.Minimized)
@@ -18,6 +20,18 @@ sealed partial class ClockApplicationContext
             ShowWindow(form.Handle, 1); // SW_SHOWNORMAL
         form.BringToFront();
         form.Activate();
+        // Show and menu teardown both post messages. Check once after those messages
+        // run, without taking focus back from a new click, app or modal dialog.
+        form.BeginInvoke(() =>
+        {
+            if (dialog != form || form.IsDisposed || !form.Visible || !form.Enabled ||
+                form.WindowState == FormWindowState.Minimized || TrayMenu.Visible || DashboardMenu.Visible)
+                return;
+            var foreground = GetForegroundWindow();
+            if (foreground == form.Handle || input == null || LastInputTime() != input) return;
+            if (foreground == 0 || foreground == previous || foreground == clock.Handle)
+                SetForegroundWindow(form.Handle);
+        });
     }
 
     Form CreateSettings()
@@ -67,7 +81,7 @@ sealed partial class ClockApplicationContext
             }
             display.SelectedIndex = Array.FindIndex(screens, d => d.Id == settings.Display);
             style.SelectedIndex = (int)settings.Style;
-            form.TopMost = settings.TopMost;
+            form.TopMost = settings.TopMost && !settings.Dashboard;
         });
 
         Button ButtonAt(string title, int x, int y, Action click, int width = 206)
@@ -134,35 +148,40 @@ sealed partial class ClockApplicationContext
                 else if (s.Style == ClockStyle.RetroFlip) s.FlipBackgroundGlow = v;
             }), 238, HasBackground);
         int index = 0;
-        void Check(string title, Func<bool> read, Action<bool> write)
+        void Check(string title, Func<bool> read, Action<bool> write, bool clockOnly = false)
         {
             var check = new CheckBox { Text = title, AutoSize = true,
                 Location = new(16 + 222 * (index % 2), 470 + 31 * (index / 2)) };
             index++;
             check.CheckedChanged += (_, _) => { if (!updating) write(check.Checked); };
-            readers.Add(() => check.Checked = read());
+            readers.Add(() =>
+            {
+                check.Enabled = !clockOnly || !settings.Dashboard;
+                check.Checked = check.Enabled && read();
+            });
             form.Controls.Add(check);
         }
         Check("Show clock", () => settings.Enabled, v => Change(s => s.Enabled = v));
         Check("24-hour format", () => settings.Use24Hour, v => Change(s => s.Use24Hour = v));
         Check("Show seconds", () => settings.Seconds, v => Change(s => s.Seconds = v));
-        Check("Always on top", () => settings.TopMost, v => Change(s => s.TopMost = v));
+        Check("Always on top", () => settings.TopMost, v => Change(s => s.TopMost = v), true);
         Check("Show date", () => settings.Date, v => Change(s => s.Date = v));
         Check("Show weekday", () => settings.Weekday, v => Change(s => s.Weekday = v));
         Check("Burn-in protection", () => settings.Shift, v => Change(s => s.Shift = v));
         Check("Start with Windows", () => settings.Startup, SetStartup);
-        Check("Toggle with Ctrl+Alt+K", () => settings.Hotkey, SetHotkey);
+        Check("Toggle with Ctrl+Alt+K", () => settings.Hotkey, SetHotkey, true);
         ButtonAt("Reset to defaults", 16, 635, () =>
         {
             if (settings.Startup) SetStartup(false);
-            if (settings.Hotkey) SetHotkey(false);
-            settings = new() { Startup = settings.Startup, Widgets = settings.Widgets,
-                Placements = settings.Placements.Where(p => p.Key.StartsWith("widget:")).ToDictionary() };
+            clock.SetHotkey(false);
+            settings = new() { Startup = settings.Startup, Widgets = settings.Widgets, Shortcuts = settings.Shortcuts,
+                Placements = settings.Placements.Where(p => p.Key.StartsWith("widget:") || p.Key.StartsWith("tile:")).ToDictionary() };
             Apply();
             ScheduleSave();
-        });
-        ClockHelp.Attach(form, "Clock settings", 238, 635);
-        ButtonAt("Done", 330, 635, form.Close, 114);
+        }, 124);
+        ButtonAt("Dashboard…", 146, 635, OpenDashboard, 118);
+        ClockHelp.Attach(form, "Clock settings", 270, 635);
+        ButtonAt("Done", 358, 635, form.Close, 86);
         var effects = new GroupBox { Bounds = new(460, 16, 252, 350) };
         form.Controls.Add(effects);
         ClockHelp.Section(effects, () => settings.Style == ClockStyle.SevenSegment ? "Seven Segment LED" : "Retro Flip Clock");

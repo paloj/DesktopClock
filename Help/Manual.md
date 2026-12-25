@@ -31,8 +31,8 @@ Launching the same app again requests Settings in the running instance. There is
 ### Keyboard reference
 
     F1                 Help for the current editor
-    Esc or Alt+F4      Hide the focused clock
-    Ctrl+Alt+K         Global show/hide, when enabled
+    Esc or Alt+F4      Dismiss a summon or hide the focused clock
+    Ctrl+Alt+K         Clock visibility or the default Dashboard summon key
     Ctrl+D             Duplicate selected widget in layout
     Ctrl+Z / Ctrl+Y    Undo / redo in layout
     Ctrl + drag        Temporarily ignore grid snapping
@@ -394,3 +394,55 @@ The clock runs locally without a browser engine. It does not collect sensor read
 For quiet operation, hide seconds and disable fades, flip animation and flicker. Keep source files small and avoid updating them faster than necessary. Close editor previews after setup. Hiding the clock stops its rendering timer.
 
 The Help viewer works offline. Copy AI guide and Save AI guide use a built-in document with fictional examples. The app does not contact an assistant. Review any settings or source data before sharing them yourself.
+
+# Desktop and launcher
+
+## Dashboard
+
+Choose Dashboard in Settings or the tray menu. Check Enable Dashboard in Desktop mode and click Apply. Your selected monitor shows the clock behind ordinary applications. Minimize an application to see the clock again. Desktop mode uses a low window position. Windows may hide it when you use Show Desktop.
+
+### Summon and return
+
+    Desktop or hidden  →  Ctrl+Alt+K  →  Dashboard above apps
+    Click a tile       →  Return and open its target
+    Click a gap        →  Return without opening anything
+
+1. Pick a modifier combination and a letter, digit or function key. If the combination is taken, choose another. The visibility shortcut and Always on top preference are suspended while Dashboard is enabled.
+2. Set summoned opacity. Try 75% for a dark tint on black. The minimum of 1% allows the window to catch a dismissal click. Use Background opacity in Settings for the normal view.
+3. Use the hotkey or Summon dashboard in the tray. Click the clock or any gap on that display to return. Escape, Alt+F4 and the same hotkey also dismiss the summoned view. A right-click opens the menu. Editors return you to Desktop mode.
+4. Choose Only show shortcut tiles when summoned for an uncluttered desktop. For a launcher that stays hidden between uses, turn off Show clock after enabling Dashboard.
+
+If a transparent area on the desktop passes clicks through, use the tray or summon first. If the monitor is disconnected, choose another under Select display. The dashboard cannot cover a Windows security screen. Disable Dashboard to restore your usual clock behavior. Your tiles are kept.
+
+## Shortcut tiles
+
+Click the square + tile, or choose Add shortcut in the right-click menu. Browse to an application, a Windows shortcut, a document or a folder. You can also paste a complete HTTP or HTTPS address. Add a short label or leave it blank for an automatic name.
+
+For Steam games or apps that require arguments, browse to an existing Windows shortcut. This preserves its launch options. Only add targets you trust. Widgets cannot create or run shortcuts.
+
+Tiles appear in a centered row near the bottom of the display. Back and Next appear when the row fills. A single left-click opens the target with Windows. A generic icon is used when the application icon is unavailable.
+
+Right-click a tile and choose Edit shortcut to rename it or repair a missing target. Click Icon to select a PNG, JPEG or ICO file. Keep that file in place, or click Automatic to use the target icon. Remove shortcut deletes the tile only. Reset to defaults keeps the shortcut list. Use Dashboard in the tray to enable it again.
+
+### Move a tile
+
+1. Enable Dashboard and click Apply. Open Layout editor. Select a shortcut by name or click it in the preview. Even summon-only tiles appear here. Use the list to reach a tile on another page or underneath another element.
+2. Drag the middle to move it. Drag the blue handles to resize, or enter corners and a scale. Snap to grid, alignment, undo and redo work like they do for widgets. You can move the + tile too.
+3. Double-click a shortcut to edit its style. Right-click it and choose Use global appearance to clear the override.
+4. Apply to keep the layout, or Cancel to discard the draft. Custom placements follow clock scaling and stay visible on every page. Reset element restores a tile to the automatic row.
+
+## Tile appearance and motion
+
+Open Dashboard, then Tile appearance and animations. Pick a preset or fine-tune the controls. Click OK, then Apply in Dashboard. To style one tile separately, right-click it, choose Edit shortcut and Customize appearance. Check Use global appearance to resume following the dashboard style.
+
+### Surface, label and effects
+
+Surface controls fill, rounding, outline and shadow. Click a swatch to change color. Try Minimal for floating icons or Retro LED for red illumination. Icon size is relative to the shorter side. Text and border sizes scale with the tile. Large icons can overlap labels. Try reducing icon size or hiding the label. The preview uses sample icons.
+
+Hover over the preview and press to try the middle tile. Glow strength is always present. Extra hover glow, brightness and zoom are added when the pointer enters. Press depth shrinks the tile while held. Set hover duration to zero for an immediate response.
+
+### Row and motion
+
+Automatic row controls width, height, spacing and bottom margin at 100% Windows scaling. The row shrinks to fit the screen. Custom layout boxes take precedence over these sizes.
+
+Summon controls how quickly tiles fade in, how the background darkens and how everything returns. Zoom starts tiles smaller. Delay per tile staggers their entrance. Try 35 ms with Smooth easing. Replay animation shows an entrance, a pause and a dismissal. Disable Animate summon and dismissal for instant switching. Hover settings remain independent.

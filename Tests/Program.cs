@@ -17,7 +17,7 @@ static partial class Tests
     }
 
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
         static void Capture(Form window, string name)
         {
@@ -27,6 +27,18 @@ static partial class Tests
         }
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
+        if (args.Contains("--interactive"))
+        {
+            if (MessageBox.Show("Start the Settings focus checks and the full Windows test suite?",
+                "Desktop Clock focus tests", MessageBoxButtons.OKCancel) != DialogResult.OK) return;
+            TestFocus();
+        }
+        if (args.Contains("--focus")) { TestFocus(); return; }
+        if (args.Contains("--dashboard"))
+        {
+            TestDashboard(Capture);
+            return;
+        }
         TestHelp(Capture);
         TestWidgets(Capture);
         var now = new DateTime(2026, 12, 31, 23, 59, 58, 950);
@@ -55,7 +67,7 @@ static partial class Tests
                 Application.DoEvents();
             }
             Check(!menu.Visible && IsWindowVisible(settings.Handle) && Form.ActiveForm == settings,
-                $"First tray request: menu={menu.Visible}, visible={IsWindowVisible(settings.Handle)}, active={Form.ActiveForm == settings}");
+                $"First tray request: menu={menu.Visible}, visible={IsWindowVisible(settings.Handle)}, active={Form.ActiveForm == settings}, {FocusState()}");
             settings.WindowState = FormWindowState.Minimized;
             context.RequestSettings();
             Application.DoEvents();
@@ -109,6 +121,7 @@ static partial class Tests
             Check(IsWindowVisible(reopened.Handle) && Form.ActiveForm == reopened, "Reopen after closing");
             reopened.Close();
         }
+        TestDashboard(Capture);
         using var form = new ClockForm(() => {});
         var customized = new ClockSettings { Date = true, Weekday = true, Use24Hour = false, DateGlow = 50,
             DateColor = "#33FF11", Style = ClockStyle.SevenSegment, Wear = 30, AgeDate = true };

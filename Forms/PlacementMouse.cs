@@ -119,7 +119,6 @@ sealed partial class PlacementForm
     {
         if (!start.Started && Math.Abs(point.X - start.Start.X) < 2 && Math.Abs(point.Y - start.Start.Y) < 2)
             return;
-        start.Started = true;
         float dx = (point.X - start.Start.X) / start.PixelsPerUnit;
         float dy = (point.Y - start.Start.Y) / start.PixelsPerUnit;
         bool snap = Draft.SnapToGrid && !ModifierKeys.HasFlag(Keys.Control);
@@ -149,6 +148,8 @@ sealed partial class PlacementForm
         var updated = new Placement((left + right - w) / 2, (top + bottom - h) / 2,
             (left + right + w) / 2, (top + bottom + h) / 2, scale);
         if (!updated.Valid || updated == CurrentBox(Key)) return;
+        if (!start.Started) Remember();
+        start.Started = true;
         Draft = Draft with { Placements = new(Draft.Placements) { [Key] = updated } };
         LoadElement();
         RefreshPreview();

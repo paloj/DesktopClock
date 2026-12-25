@@ -8,6 +8,7 @@ sealed class ClockRenderer : IDisposable
     ClockSettings? cached;
     readonly Dictionary<string, GraphicsPath> paths = new();
     SolidBrush ink = new(Color.White), dim = new(Color.Gray), paper = new(Color.Black);
+    Color dimSolid, dimTint;
     static readonly IClockRenderer[] Styles = [new ModernRenderer(), new SevenSegmentRenderer(),
         new FlipClockRenderer(), new ThinRenderer()];
     IClockRenderer style = Styles[0];
@@ -20,6 +21,7 @@ sealed class ClockRenderer : IDisposable
     internal int DigitIndex { get; private set; }
     internal readonly SolidBrush Transition = new(Color.Transparent);
     Bitmap? wear;
+    readonly Dictionary<Guid, WidgetRenderer> widgets = new();
     DateOnly day;
 
     public void Clear()
@@ -35,6 +37,8 @@ sealed class ClockRenderer : IDisposable
         foreach (var path in captions.Values) path.Dispose();
         captions.Clear();
         Defaults.Clear();
+        foreach (var renderer in widgets.Values) renderer.Dispose();
+        widgets.Clear();
         cached = null;
     }
 
@@ -176,12 +180,16 @@ sealed class ClockRenderer : IDisposable
         return new FontFamily(style.Family);
     }
 
-    public void Draw(Graphics g, Size size, ClockSettings s, DateTime now)
+    public void Draw(Graphics g, Size size, ClockSettings s, DateTime now, bool preview = false)
     {
         if (size.Width < 1 || size.Height < 1) return;
         float width = (s.Seconds ? 476 : 308) + (s.Use24Hour ? 0 : 55);
         // Moving an element does not change its glyphs, textures or glow tiles.
-        if (cached != null) cached.Placements = s.Placements;
+        if (cached != null)
+        {
+            cached.Placements = s.Placements;
+            cached.BackgroundOpacity = s.BackgroundOpacity;
+        }
         if (cached != s || day != DateOnly.FromDateTime(now))
         {
             Clear();
@@ -196,10 +204,20 @@ sealed class ClockRenderer : IDisposable
             Glow.Configure(s, ink.Color, backgroundInk);
             int transparency = s.Style == ClockStyle.SevenSegment
                 ? s.SegmentTransparency : s.FlipTransparency;
-            dim.Color = Blend(paper.Color, backgroundInk, 100 - transparency);
+            dimSolid = Blend(paper.Color, backgroundInk, 100 - transparency);
+            dimTint = Color.FromArgb((100 - transparency) * 255 / 100, backgroundInk);
             PrepareDate(s, now, width);
         }
-        g.Clear(paper.Color);
+        dim.Color = s.BackgroundOpacity == 100 ? dimSolid : dimTint;
+        var background = Color.FromArgb((s.BackgroundOpacity * 255 + 50) / 100, paper.Color);
+        if (preview && s.BackgroundOpacity < 100)
+        {
+            using var checks = new HatchBrush(HatchStyle.LargeCheckerBoard, Color.FromArgb(95, 106, 119), Color.FromArgb(126, 137, 150));
+            using var tint = new SolidBrush(background);
+            g.FillRectangle(checks, 0, 0, size.Width, size.Height);
+            g.FillRectangle(tint, 0, 0, size.Width, size.Height);
+        }
+        else g.Clear(background);
         Motion = ClockMotion.At(now, s);
         string format = (s.Use24Hour ? "HH:mm" : "hh:mm") + (s.Seconds ? ":ss" : "");
         string time = now.ToString(format, CultureInfo.InvariantCulture);
@@ -266,6 +284,26 @@ sealed class ClockRenderer : IDisposable
             g.Restore(placement);
         }
         DrawDate(g, s);
+        int slot = 0;
+        foreach (var widget in s.Widgets)
+        {
+            if (!widget.Enabled) continue;
+            int columns = width >= 440 ? 2 : 1;
+            int row = slot / columns;
+            float left = columns == 1 ? (width - 210) / 2 : slot % 2 == 0 ? 0 : width - 210;
+            float top = row % 2 == 0 ? -32 * (1 + row / 2) : height + 4 + 32 * (row / 2);
+            var automatic = new RectangleF(left, top, 210, 28);
+            slot++;
+            Defaults[widget.Key] = automatic;
+            var box = s.Placements.TryGetValue(widget.Key, out var custom) ? custom.Bounds() : automatic;
+            var saved = g.Save();
+            g.TranslateTransform(box.Left, box.Top);
+            float widgetScale = (custom?.Scale ?? 100) / 100f;
+            g.ScaleTransform(widgetScale, widgetScale);
+            if (!widgets.TryGetValue(widget.Id, out var painter)) widgets.Add(widget.Id, painter = new());
+            painter.Draw(g, widget, new RectangleF(0, 0, box.Width / widgetScale, box.Height / widgetScale), s);
+            g.Restore(saved);
+        }
         g.Restore(state);
     }
 

@@ -11,6 +11,7 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);.tools/**;publish/**;Tests/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Help/*.md" />
     <InternalsVisibleTo Include="ClockTests" />
   </ItemGroup>
 </Project>

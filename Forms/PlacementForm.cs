@@ -2,14 +2,24 @@ namespace DesktopClock;
 
 sealed partial class ClockApplicationContext
 {
-    void OpenPlacement(Form owner)
+    void OpenPlacement(Form? owner)
     {
         var display = DisplayService.Resolve(screens, settings);
         using var editor = new PlacementForm(settings, display?.Bounds.Size ?? new Size(16, 9),
-            draft => clock.Apply(draft, DisplayService.Resolve(screens, draft)));
-        if (editor.ShowDialog(owner) == DialogResult.OK)
+            draft =>
+            {
+                sources.Configure(draft.Widgets);
+                clock.Apply(draft, DisplayService.Resolve(screens, draft));
+            });
+        sources.Configure(settings.Widgets);
+        DataChanged += editor.RefreshData;
+        DialogResult result;
+        try { result = editor.ShowDialog(owner); }
+        finally { DataChanged -= editor.RefreshData; }
+        if (result == DialogResult.OK)
             Change(s =>
             {
+                s.Widgets = editor.Draft.Widgets;
                 s.Placements = editor.Draft.Placements;
                 s.GlobalScale = editor.Draft.GlobalScale;
                 s.SnapToGrid = editor.Draft.SnapToGrid;
@@ -39,11 +49,13 @@ sealed partial class PlacementForm : Form
     {
         Draft = options with { };
         this.previewClock = previewClock;
-        Text = "Advanced placement";
+        Text = "Layout editor";
         StartPosition = FormStartPosition.CenterParent;
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new(764, 620);
+        ClientSize = new(764, 680);
+        BackColor = Studio.Mist;
+        ForeColor = Studio.Ink;
         AutoScroll = true;
         FormBorderStyle = FormBorderStyle.Sizable;
         MaximizeBox = true;
@@ -67,7 +79,7 @@ sealed partial class PlacementForm : Form
             return number;
         }
 
-        var backdrop = new Panel { Bounds = new(16, 12, 732, 248), BackColor = Color.FromArgb(43, 46, 51) };
+        var backdrop = new Panel { Bounds = new(16, 56, 732, 248), BackColor = Studio.Ink };
         backdrop.Controls.Add(surface);
         Controls.Add(backdrop);
         void FitPreview()
@@ -84,7 +96,7 @@ sealed partial class PlacementForm : Form
         surface.Paint += (_, e) =>
         {
             var now = DateTime.Now;
-            renderer.Draw(e.Graphics, surface.ClientSize, Draft, now);
+            renderer.Draw(e.Graphics, surface.ClientSize, Draft, now, preview: true);
             DrawGuides(e.Graphics);
             timer.Interval = ClockMotion.At(now, Draft).NextDelay;
             timer.Start();
@@ -105,6 +117,7 @@ sealed partial class PlacementForm : Form
         global.ValueChanged += (_, _) =>
         {
             zoom.Value = (int)global.Value;
+            Remember();
             Draft = Draft with { GlobalScale = zoom.Value };
             RefreshPreview();
         };
@@ -145,6 +158,7 @@ sealed partial class PlacementForm : Form
         }
         ActionButton("Reset element", 626, 345, 122, () =>
         {
+            Remember();
             var copy = new Dictionary<string, Placement>(Draft.Placements);
             copy.Remove(Key);
             Draft = Draft with { Placements = copy };
@@ -155,38 +169,61 @@ sealed partial class PlacementForm : Form
         ActionButton("→", 540, 430, 42, () => MoveBy(1, 0));
         ActionButton("↑", 586, 430, 42, () => MoveBy(0, -1));
         ActionButton("↓", 632, 430, 42, () => MoveBy(0, 1));
-        Caption("Origin is the first hour digit’s top left. A standard digit is 70 × 100 units.", 238, 474);
-        Caption("X increases rightward and Y downward. Scale is relative to the box center.", 238, 496);
+        Caption("One digit is 70 × 100 units. X increases rightward and Y downward.", 238, 474);
+        Caption("Right-click a layer for alignment and ordering. Double-click a widget to edit.", 238, 496);
         Controls.Add(message);
         ActionButton("Reset all positions and zoom", 16, 572, 208, () =>
         {
+            Remember();
             Draft = Draft with { Placements = new(), GlobalScale = 100 };
+            restoring = true;
             global.Value = 100;
+            restoring = false;
             LoadElement();
             RefreshPreview();
         });
         CancelButton = ActionButton("Cancel", 506, 572, 110, () => DialogResult = DialogResult.Cancel);
         done = ActionButton("Apply", 626, 572, 122, () => DialogResult = DialogResult.OK);
         AcceptButton = done;
+        ClockHelp.Attach(this, "Layout editor", 414, 572);
         // Keep the controls centered below the preview as the window grows.
         foreach (Control control in Controls)
-            control.Anchor = control == backdrop
-                ? AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
-                : AnchorStyles.Bottom;
+        {
+            if (control == backdrop)
+            {
+                control.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+                continue;
+            }
+            control.Top += 60;
+            control.Anchor = AnchorStyles.Bottom;
+            if (control is Button button)
+            {
+                button.FlatStyle = FlatStyle.Flat;
+                button.FlatAppearance.BorderColor = Color.FromArgb(190, 204, 218);
+                button.BackColor = button == done ? Studio.Accent : Color.White;
+                button.ForeColor = button == done ? Color.White : Studio.Ink;
+            }
+        }
+        BuildToolbar();
+        Load += (_, _) =>
+        {
+            var work = Screen.FromControl(Owner ?? this).WorkingArea;
+            Size = new(Math.Clamp((int)(work.Width * .78), MinimumSize.Width, Math.Max(MinimumSize.Width, LogicalToDeviceUnits(1400))),
+                Math.Clamp((int)(work.Height * .88), MinimumSize.Height, Math.Max(MinimumSize.Height, LogicalToDeviceUnits(1020))));
+        };
         parts.SelectedIndexChanged += (_, _) => LoadElement();
         Shown += (_, _) =>
         {
             FitPreview();
             surface.Refresh();
-            foreach (string key in Placement.Names)
-                if (renderer.Defaults.ContainsKey(key)) parts.Items.Add(key);
-            parts.SelectedIndex = 0;
+            PopulateParts(null);
         };
     }
 
     void LoadElement()
     {
         if (parts.SelectedIndex < 0) return;
+        SyncToolbar();
         loading = true;
         var p = Draft.Placements.TryGetValue(Key, out var custom) ? custom : Placement.From(renderer.Defaults[Key]);
         float[] values = [p.Left, p.Top, p.Right, p.Bottom, p.Scale];
@@ -220,6 +257,7 @@ sealed partial class PlacementForm : Form
         var box = new Placement(Read(0), Read(1), Read(2), Read(3), (int)Read(4));
         ValidateBox(box.Valid);
         if (!box.Valid) return;
+        Remember();
         Draft = Draft with { Placements = new(Draft.Placements) { [Key] = box } };
         RefreshPreview();
     }

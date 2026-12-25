@@ -2,6 +2,12 @@
 
 A Windows 11 x64 tray clock built with .NET 10, Windows Forms and GDI+. The application works offline and uses no third-party packages.
 
+## Offline help
+
+Press **F1** or click **Help** in Settings, Layout editor, Mod manager or Widget editor. The **[?]** links open help for individual effects and date controls. Use the tray menu for general help or **Help for AI assistants**. The manual ships inside both EXEs.
+
+Browse [the user manual](Help/Manual.md) or [the AI assistant guide](Help/AI-ASSISTANTS.md) directly. **Copy AI guide** and **Save AI guide** provide portable instructions, field names, limits, sample JSON, and prompts. They contain no live configuration or personal data. Desktop Clock does not connect to an AI service.
+
 ## Run
 
 Open `publish/standalone/DesktopClock.exe` to run without installing .NET. The single file extracts native runtime components on launch. Alternatively, `publish/framework/DesktopClock.exe` requires the x64 .NET 10 Desktop Runtime.
@@ -21,15 +27,43 @@ The clock opens on the first secondary display, or the primary display if it is 
 - **Start with Windows** adds the quoted executable path to the current user's Run registry key. Disable it before moving the EXE, then enable it again from the new location.
 - The clock uses local time and Windows regional date and weekday formats. The interface is English.
 - Brightness blends the foreground toward the background color. Burn-in protection shifts the layout by up to ten pixels every five minutes. It cannot guarantee protection from uneven wear.
+- **Background opacity** controls the full-screen background without fading digits, date or widgets. At 0% the wallpaper or windows behind the clock show through. Try 35% with a black background to improve contrast. At 100% the background is solid (the default). Checkerboards appear only in previews. Fully clear pixels let clicks through, while tinted areas can receive clicks.
 - The selected monitor is remembered by its device interface path. An unavailable or ambiguous selection leaves the clock hidden. It returns when the display is available and Show clock is checked. A changed port or driver may require selecting the display again.
 
 Settings are saved under `%LOCALAPPDATA%\DesktopClock\settings.json` after a short delay. Missing or malformed files fall back to defaults. Use **Reset to defaults** in Settings to restore the initial configuration.
 
-## Date styling and advanced placement
+## Mods and live text
+
+Open **Mods** in the tray or Settings. Choose **+ Static text** for a label that needs no file, or **+ File widget** to display data from another app. Name the widget, browse to a file, and check its preview. For JSON and CSV, **Insert field** lists up to 100 fields. Double-click a widget to edit it later.
+
+Try these sample files from the project's `Examples` folder. They contain fictional data. Save a change in a text editor to see it on the clock.
+
+| File | Template | Selection |
+|---|---|---|
+| [hardware.json](Examples/hardware.json) | `CPU {cpu.temperature:0.0} °C` | Select Auto or JSON |
+| [hardware.json](Examples/hardware.json) | `GPU {gpu.temperature:0} °C  •  {gpu.usage}%` | Duplicate the CPU widget and change its template |
+| [headlines.txt](Examples/headlines.txt) | `News • {value}` | Line −1 for the last line, 0 for all, 1 for the first |
+| [quotes.csv](Examples/quotes.csv) | `{Symbol}  {Price:0.00}  ({Change:0.00}%)` | First row is the header. Choose 1 for the first data row or −1 for the last |
+
+Static text is literal. In file templates, use `{filename}` or `{newline}` to insert a file name or line break. JSON paths are case-sensitive. Use `{items.0.title}` for the first array item or `{$}` for the entire document. CSV accepts named columns or one-based indexes such as `{2}`, including quoted values. Choose comma, semicolon, tab or pipe. Numbers in the source use a decimal point. Numeric formats like `0.0`, `N2` and `P1` use the computer's regional settings for display.
+
+Choose a font and text size in clock units, set alignment and padding, or use **Shrink to fit** to reduce oversized text. With fitting off, the box clips overflow. Text follows the clock color and brightness by default. Pick a custom color for independent styling. The panel is transparent by default. Glow is skipped for text paths larger than 1024 × 256 logical units to bound the graphics cache.
+
+**Mod manager** saves changes immediately, including disabling a widget. Removing a widget never removes its source. Use **Reload files** to refresh manually. Clock settings reset preserves widget definitions and their custom positions.
+
+### External data writers
+
+Write a local UTF-8 file up to 1 MiB. Output is limited to 4096 characters per widget. Prefer writing to a temporary file in the same folder and replacing the target in one operation. Desktop Clock reads data only. It never launches scripts or fetches news, prices or sensor readings itself. Keep your data writer running independently.
+
+Widgets sharing a path use the same read. File events are grouped for about 100 ms. Invalid or locked data is retried three times at 250 ms intervals. On failure, the last successful text stays visible, or the fallback is shown if no previous value exists. Check **Mods** for the error. The last successful value is held only in memory. Watching pauses when the clock and its editors are hidden. Opening them reloads current data. Missing folders are retried every five seconds.
+
+## Date styling and Layout editor
 
 The **Date and weekday** panel controls both labels. **Text color** overrides the clock color until you click **Match clock**. Size runs from 1% to 400%, glow from 0% to 100%, and gap from 0 to 200 clock units. The default gap is 12 units. The clock's overall brightness also applies to the labels.
 
-Open **Settings → Advanced placement** to adjust the layout. The preview uses the selected display's aspect ratio and outlines the selected element in blue. Enable optional elements in Settings first to include them in the list.
+Open **Layout editor** from Settings, the tray, or Mods. The preview uses the selected display's aspect ratio and outlines the selected element in blue. Enable optional elements in Settings first to include them in the list.
+
+Use **+ Text** or **+ File** to create a widget directly in the layout. Double-click a widget to edit it. Right-click a layer to align it to the display, change widget order or remove a widget. Widgets draw above the clock. Use Ctrl+D to duplicate a widget and Ctrl+Z / Ctrl+Y to undo or redo edits. Grid preferences are independent of undo. **Apply** commits layout and widget edits together. **Cancel** discards the draft.
 
 Resize or maximize the placement window for finer mouse control. The preview grows to fit the available space while preserving the display aspect ratio. Resizing the editor leaves the clock's scale and positions unchanged.
 

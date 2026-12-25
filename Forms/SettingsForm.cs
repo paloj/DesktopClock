@@ -114,18 +114,19 @@ sealed partial class ClockApplicationContext
             });
             form.Controls.AddRange([caption, track, value]);
         }
-        Slider("Clock size", 284, 10, () => settings.Size, v => Change(s => s.Size = v));
-        Slider("Brightness", 319, 1, () => settings.Brightness, v => Change(s => s.Brightness = v));
-        Slider("Digit glow", 354, 0, () => settings.Glow, v => Change(s => s.Glow = v));
+        Slider("Background opacity", 279, 0, () => settings.BackgroundOpacity, v => Change(s => s.BackgroundOpacity = v), 160);
+        Slider("Clock size", 310, 10, () => settings.Size, v => Change(s => s.Size = v));
+        Slider("Brightness", 341, 1, () => settings.Brightness, v => Change(s => s.Brightness = v));
+        Slider("Digit glow", 372, 0, () => settings.Glow, v => Change(s => s.Glow = v));
         bool HasBackground() => settings.Style is ClockStyle.SevenSegment or ClockStyle.RetroFlip;
-        Slider("Number background transparency", 389, 0,
+        Slider("Number background transparency", 403, 0,
             () => settings.Style == ClockStyle.SevenSegment ? settings.SegmentTransparency : settings.FlipTransparency,
             v => Change(s =>
             {
                 if (s.Style == ClockStyle.SevenSegment) s.SegmentTransparency = v;
                 else if (s.Style == ClockStyle.RetroFlip) s.FlipTransparency = v;
             }), 238, HasBackground);
-        Slider("Number background glow", 424, 0,
+        Slider("Number background glow", 434, 0,
             () => settings.Style == ClockStyle.SevenSegment ? settings.SegmentBackgroundGlow : settings.FlipBackgroundGlow,
             v => Change(s =>
             {
@@ -155,13 +156,16 @@ sealed partial class ClockApplicationContext
         {
             if (settings.Startup) SetStartup(false);
             if (settings.Hotkey) SetHotkey(false);
-            settings = new() { Startup = settings.Startup };
+            settings = new() { Startup = settings.Startup, Widgets = settings.Widgets,
+                Placements = settings.Placements.Where(p => p.Key.StartsWith("widget:")).ToDictionary() };
             Apply();
             ScheduleSave();
         });
-        ButtonAt("Done", 238, 635, form.Close);
+        ClockHelp.Attach(form, "Clock settings", 238, 635);
+        ButtonAt("Done", 330, 635, form.Close, 114);
         var effects = new GroupBox { Bounds = new(460, 16, 252, 350) };
         form.Controls.Add(effects);
+        ClockHelp.Section(effects, () => settings.Style == ClockStyle.SevenSegment ? "Seven Segment LED" : "Retro Flip Clock");
         bool IsLed() => settings.Style == ClockStyle.SevenSegment;
         void Effect(string title, int row, Func<int> read, Action<int> write, bool duration = false, bool flip = false)
         {
@@ -212,6 +216,7 @@ sealed partial class ClockApplicationContext
         ageDate.CheckedChanged += (_, _) => { if (!updating) Change(s => s.AgeDate = ageDate.Checked); };
         dateOptions.Controls.AddRange([fonts, ageDate]);
         form.Controls.Add(dateOptions);
+        ClockHelp.Section(dateOptions, () => "Date and weekday");
         var dateColor = new Button { Text = "Text color…", Bounds = new(12, 60, 110, 30) };
         var matchColor = new Button { Text = "Match clock", Bounds = new(128, 60, 112, 30) };
         dateColor.Click += (_, _) => PickColor(settings.DateColor ?? settings.Foreground,
@@ -235,7 +240,8 @@ sealed partial class ClockApplicationContext
         DateSlider("Size", 100, 1, 400, () => settings.DateSize, v => Change(s => s.DateSize = v));
         DateSlider("Glow", 140, 0, 100, () => settings.DateGlow, v => Change(s => s.DateGlow = v));
         DateSlider("Gap", 180, 0, 200, () => settings.DateGap, v => Change(s => s.DateGap = v));
-        ButtonAt("Advanced placement…", 460, 635, () => OpenPlacement(form), 252);
+        ButtonAt("Mods…", 460, 635, () => OpenMods(form), 92);
+        ButtonAt("Layout editor…", 560, 635, () => OpenPlacement(form), 152);
         readers.Add(() =>
         {
             effects.Text = IsLed() ? "LED effects" : "Flip animation";
@@ -262,7 +268,15 @@ sealed partial class ClockApplicationContext
             timer.Start();
             updating = false;
         };
-        form.FormClosed += (_, _) => { timer.Dispose(); dialog = null; sync = null; };
+        void RefreshWidgets() => preview.Invalidate();
+        DataChanged += RefreshWidgets;
+        sources.Configure(settings.Widgets);
+        form.FormClosed += (_, _) =>
+        {
+            DataChanged -= RefreshWidgets;
+            timer.Dispose(); dialog = null; sync = null;
+            if (!clock.Visible && !managing) sources.Configure(null);
+        };
         sync();
         return dialog = form;
     }
@@ -272,7 +286,7 @@ sealed partial class ClockApplicationContext
         readonly ClockRenderer renderer = new();
         internal ClockSettings Options = new();
         public Preview() => DoubleBuffered = true;
-        protected override void OnPaint(PaintEventArgs e) => renderer.Draw(e.Graphics, ClientSize, Options, DateTime.Now);
+        protected override void OnPaint(PaintEventArgs e) => renderer.Draw(e.Graphics, ClientSize, Options, DateTime.Now, preview: true);
         protected override void Dispose(bool disposing)
         {
             if (disposing) renderer.Dispose();

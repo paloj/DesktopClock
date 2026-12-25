@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
-static class Tests
+static partial class Tests
 {
     [DllImport("user32.dll")]
     static extern int GetGuiResources(IntPtr process, int flags);
@@ -27,6 +27,8 @@ static class Tests
         }
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
+        TestHelp(Capture);
+        TestWidgets(Capture);
         var now = new DateTime(2026, 12, 31, 23, 59, 58, 950);
         Check(ClockForm.Delay(now, true) == 50 && ClockForm.Delay(now, false) == 1050, "Rollover");
         var options = SettingsService.Parse("""{"Size":500,"Brightness":0,"Foreground":"invalid"}""");
@@ -63,6 +65,8 @@ static class Tests
             Check(!seconds.Checked, "Live settings");
             var style = settings.Controls.OfType<ComboBox>().Single(c => c.Items.Contains("Seven Segment LED"));
             TrackBar Slider(string name) => settings.Controls.OfType<TrackBar>().Single(t => t.AccessibleName == name);
+            Check(Slider("Background opacity").Value == 100, "Solid background by default");
+            Slider("Background opacity").Value = 35;
             var transparency = Slider("Number background transparency");
             var glow = Slider("Number background glow");
             Check(!glow.Visible && Slider("Digit glow").Value == 0, "Default glow");
@@ -96,6 +100,8 @@ static class Tests
                 dateOptions.Controls.OfType<CheckBox>().Single().Checked, "Independent wear retained");
             Check(glow.Value == 25 && Slider("Digit glow").Value == 50, "Independent glow");
             Capture(settings, "settings-ui");
+            CheckHelp(settings, "Clock settings");
+            TestManager(settings, Capture);
             settings.Close();
             context.RequestSettings();
             Application.DoEvents();
@@ -188,6 +194,7 @@ static class Tests
             editor.Close();
         }
         form.Initialize();
+        TestOpacity(form);
         using var process = Process.GetCurrentProcess();
         foreach (var size in new Size[] { new(1920,1080), new(3840,2160), new(1080,1920), new(3440,1440) })
         {

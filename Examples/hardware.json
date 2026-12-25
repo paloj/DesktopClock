@@ -1,0 +1,4 @@
+{
+  "cpu": { "temperature": 52.3, "usage": 24 },
+  "gpu": { "temperature": 49.6, "usage": 35 }
+}

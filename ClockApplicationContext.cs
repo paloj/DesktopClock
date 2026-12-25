@@ -7,6 +7,8 @@ sealed partial class ClockApplicationContext : ApplicationContext
     ClockSettings settings;
     readonly Action<ClockSettings> persist;
     readonly ClockForm clock;
+    readonly WidgetSources sources;
+    event Action? DataChanged;
     internal ContextMenuStrip TrayMenu { get; } = new();
     readonly NotifyIcon tray = new();
     readonly System.Windows.Forms.Timer save = new() { Interval = 400 };
@@ -24,6 +26,12 @@ sealed partial class ClockApplicationContext : ApplicationContext
         this.persist = persist;
         clock = new(() => Change(s => s.Enabled = false));
         clock.Initialize();
+        clock.TransparencyFailed += Warn;
+        sources = new(clock, changed =>
+        {
+            if (changed && clock.Visible) clock.RefreshTime();
+            DataChanged?.Invoke();
+        });
         tray.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
         tray.Text = "Desktop Clock";
         tray.ContextMenuStrip = TrayMenu;
@@ -80,6 +88,7 @@ sealed partial class ClockApplicationContext : ApplicationContext
     {
         var display = DisplayService.Resolve(screens, settings);
         clock.Apply(settings, display);
+        sources.Configure(clock.Visible || dialog != null || managing ? settings.Widgets : null);
         tray.Text = display == null ? "Desktop Clock · Display unavailable" : "Desktop Clock";
         UpdateSettings();
     }
@@ -143,6 +152,10 @@ sealed partial class ClockApplicationContext : ApplicationContext
         items.Add(new ToolStripSeparator());
         // Let the tray menu finish closing before the dialog takes focus.
         Add(items, "Settings…", RequestSettings);
+        Add(items, "Mods…", () => Post(() => OpenMods(dialog)));
+        Add(items, "Layout editor…", () => Post(() => OpenPlacement(dialog)));
+        Add(items, "Help…", () => Post(() => ClockHelp.Open(dialog, "Getting started")));
+        Add(items, "Help for AI assistants…", () => Post(() => ClockHelp.Open(dialog, "AI assistant guide")));
         Add(items, "Start with Windows", () => SetStartup(!settings.Startup), settings.Startup);
         Add(items, "Exit", ExitThread);
     }
@@ -174,6 +187,7 @@ sealed partial class ClockApplicationContext : ApplicationContext
             if (save.Enabled) Save();
             save.Dispose();
             reconnect.Dispose();
+            sources.Dispose();
             dialog?.Close();
             tray.Visible = false;
             tray.Icon?.Dispose();

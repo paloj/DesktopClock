@@ -5,6 +5,9 @@ sealed partial class ClockForm(Action hide) : Form
     readonly System.Windows.Forms.Timer timer = new();
     readonly ClockRenderer renderer = new();
     ClockSettings settings = new();
+    LayeredSurface? surface;
+    bool opaqueFallback;
+    public event Action<string>? TransparencyFailed;
 
     protected override bool ShowWithoutActivation => true;
 
@@ -22,10 +25,12 @@ sealed partial class ClockForm(Action hide) : Form
     public void Apply(ClockSettings options, DisplayInfo? display)
     {
         settings = options;
+        opaqueFallback = false;
         if (!settings.Enabled || display == null)
         {
             timer.Stop();
             Hide();
+            ReleaseSurface();
             renderer.Clear();
             return;
         }
@@ -50,13 +55,51 @@ sealed partial class ClockForm(Action hide) : Form
     {
         timer.Stop();
         if (!Visible) return;
-        Invalidate();
+        if (settings.BackgroundOpacity < 100 && !opaqueFallback && ClientSize.Width > 0 && ClientSize.Height > 0)
+        {
+            try
+            {
+                if (surface?.Size != ClientSize)
+                {
+                    surface?.Dispose();
+                    surface = new LayeredSurface(ClientSize);
+                }
+                LayeredSurface.Enable(Handle, true);
+                surface.Present(Handle, renderer, settings);
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or OutOfMemoryException
+                or System.Runtime.InteropServices.ExternalException)
+            {
+                opaqueFallback = true;
+                ReleaseSurface();
+                Invalidate();
+                TransparencyFailed?.Invoke("Showing a solid background. " + ex.Message);
+            }
+        }
+        else
+        {
+            ReleaseSurface();
+            Invalidate();
+        }
         timer.Interval = ClockMotion.At(DateTime.Now, settings).NextDelay;
         timer.Start();
     }
 
-    protected override void OnPaint(PaintEventArgs e) =>
-        renderer.Draw(e.Graphics, ClientSize, settings, DateTime.Now);
+    void ReleaseSurface()
+    {
+        if (surface == null) return;
+        surface.Dispose();
+        surface = null;
+        LayeredSurface.Enable(Handle, false);
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs e) { }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if (surface == null)
+            renderer.Draw(e.Graphics, ClientSize, opaqueFallback ? settings with { BackgroundOpacity = 100 } : settings, DateTime.Now);
+    }
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
@@ -77,7 +120,7 @@ sealed partial class ClockForm(Action hide) : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { timer.Dispose(); renderer.Dispose(); }
+        if (disposing) { timer.Dispose(); surface?.Dispose(); renderer.Dispose(); }
         base.Dispose(disposing);
     }
 }

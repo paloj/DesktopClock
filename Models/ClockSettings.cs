@@ -13,6 +13,7 @@ sealed record ClockSettings
     public ClockStyle Style { get; set; }
     public string Foreground { get; set; } = "#FFFFFF";
     public string Background { get; set; } = "#000000";
+    public int BackgroundOpacity { get; set; } = 100;
     public string? SegmentColor { get; set; }
     public string? FlipCardColor { get; set; }
     public int Brightness { get; set; } = 100;
@@ -31,6 +32,7 @@ sealed record ClockSettings
     public bool SnapToGrid { get; set; }
     public int GridSize { get; set; } = 10;
     public Dictionary<string, Placement> Placements { get; set; } = new();
+    public List<Widget> Widgets { get; set; } = [];
     public bool AgeDate { get; set; }
     public int FlipSpeed { get; set; }
     public int SegmentBackgroundGlow { get; set; }
@@ -76,9 +78,13 @@ static class SettingsService
         s.DateGap = Math.Clamp(s.DateGap, 0, 200);
         s.DateGlow = Math.Clamp(s.DateGlow, 0, 100);
         if (!Valid(s.DateColor)) s.DateColor = null;
-        s.Placements = (s.Placements ?? new()).Where(pair => Placement.Names.Contains(pair.Key)
+        s.Widgets = (s.Widgets ?? []).OfType<Widget>().DistinctBy(w => w.Id).ToList();
+        foreach (var widget in s.Widgets) widget.Normalize();
+        var keys = Placement.Names.Concat(s.Widgets.Select(w => w.Key)).ToHashSet();
+        s.Placements = (s.Placements ?? new()).Where(pair => keys.Contains(pair.Key)
             && pair.Value is { Valid: true }).ToDictionary();
         s.Brightness = Math.Clamp(s.Brightness, 1, 100);
+        s.BackgroundOpacity = Math.Clamp(s.BackgroundOpacity, 0, 100);
         s.Glow = Math.Clamp(s.Glow, 0, 100);
         s.FadeInMs = Math.Clamp(s.FadeInMs, 0, 800);
         s.FadeOutMs = Math.Clamp(s.FadeOutMs, 0, 800);

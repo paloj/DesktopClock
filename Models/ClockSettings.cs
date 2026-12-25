@@ -1,0 +1,112 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace DesktopClock;
+
+[JsonConverter(typeof(JsonStringEnumConverter<ClockStyle>))]
+enum ClockStyle { ModernMinimal, SevenSegment, RetroFlip, ThinMinimal }
+
+sealed record ClockSettings
+{
+    public bool Enabled { get; set; } = true;
+    public string? Display { get; set; }
+    public ClockStyle Style { get; set; }
+    public string Foreground { get; set; } = "#FFFFFF";
+    public string Background { get; set; } = "#000000";
+    public string? SegmentColor { get; set; }
+    public string? FlipCardColor { get; set; }
+    public int Brightness { get; set; } = 100;
+    public int Glow { get; set; }
+    public int FadeInMs { get; set; }
+    public int FadeOutMs { get; set; }
+    public int Flicker { get; set; }
+    public int Wear { get; set; }
+    public int InsideWear { get; set; }
+    public string? DateFont { get; set; }
+    public string? DateColor { get; set; }
+    public int DateGlow { get; set; }
+    public int DateSize { get; set; } = 100;
+    public int DateGap { get; set; } = 12;
+    public int GlobalScale { get; set; } = 100;
+    public bool SnapToGrid { get; set; }
+    public int GridSize { get; set; } = 10;
+    public Dictionary<string, Placement> Placements { get; set; } = new();
+    public bool AgeDate { get; set; }
+    public int FlipSpeed { get; set; }
+    public int SegmentBackgroundGlow { get; set; }
+    public int FlipBackgroundGlow { get; set; }
+    public int SegmentTransparency { get; set; } = 97;
+    public int FlipTransparency { get; set; } = 86;
+    public int Size { get; set; } = 85;
+    public bool Seconds { get; set; } = true;
+    public bool Date { get; set; }
+    public bool Weekday { get; set; }
+    public bool Use24Hour { get; set; } = true;
+    public bool TopMost { get; set; }
+    public bool Shift { get; set; }
+    public bool Startup { get; set; }
+    public bool Hotkey { get; set; }
+}
+
+static class SettingsService
+{
+    static readonly string Folder = Path.Combine(Environment.GetFolderPath(
+        Environment.SpecialFolder.LocalApplicationData), "DesktopClock");
+    static readonly string FileName = Path.Combine(Folder, "settings.json");
+
+    public static ClockSettings Load()
+    {
+        try
+        {
+            return Parse(File.ReadAllText(FileName));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return new();
+        }
+    }
+
+    public static ClockSettings Parse(string json)
+    {
+        var s = JsonSerializer.Deserialize<ClockSettings>(json) ?? new();
+        s.Size = Math.Clamp(s.Size, 10, 100);
+        s.GlobalScale = Math.Clamp(s.GlobalScale, 1, 1000);
+        s.GridSize = Math.Clamp(s.GridSize, 1, 100);
+        s.DateSize = Math.Clamp(s.DateSize, 1, 400);
+        s.DateGap = Math.Clamp(s.DateGap, 0, 200);
+        s.DateGlow = Math.Clamp(s.DateGlow, 0, 100);
+        if (!Valid(s.DateColor)) s.DateColor = null;
+        s.Placements = (s.Placements ?? new()).Where(pair => Placement.Names.Contains(pair.Key)
+            && pair.Value is { Valid: true }).ToDictionary();
+        s.Brightness = Math.Clamp(s.Brightness, 1, 100);
+        s.Glow = Math.Clamp(s.Glow, 0, 100);
+        s.FadeInMs = Math.Clamp(s.FadeInMs, 0, 800);
+        s.FadeOutMs = Math.Clamp(s.FadeOutMs, 0, 800);
+        s.Flicker = Math.Clamp(s.Flicker, 0, 100);
+        s.Wear = Math.Clamp(s.Wear, 0, 100);
+        s.InsideWear = Math.Clamp(s.InsideWear, 0, 100);
+        if (string.IsNullOrWhiteSpace(s.DateFont) || s.DateFont.Length > 128) s.DateFont = null;
+        s.FlipSpeed = Math.Clamp(s.FlipSpeed, 0, 100);
+        s.SegmentBackgroundGlow = Math.Clamp(s.SegmentBackgroundGlow, 0, 100);
+        s.FlipBackgroundGlow = Math.Clamp(s.FlipBackgroundGlow, 0, 100);
+        s.SegmentTransparency = Math.Clamp(s.SegmentTransparency, 0, 100);
+        s.FlipTransparency = Math.Clamp(s.FlipTransparency, 0, 100);
+        if (!Enum.IsDefined(s.Style)) s.Style = ClockStyle.ModernMinimal;
+        if (!Valid(s.Foreground)) s.Foreground = "#FFFFFF";
+        if (!Valid(s.Background)) s.Background = "#000000";
+        if (!Valid(s.SegmentColor)) s.SegmentColor = null;
+        if (!Valid(s.FlipCardColor)) s.FlipCardColor = null;
+        return s;
+
+        static bool Valid(string? color) => color is { Length: 7 } &&
+            color[0] == '#' && color.Skip(1).All(Uri.IsHexDigit);
+    }
+
+    public static void Save(ClockSettings settings)
+    {
+        Directory.CreateDirectory(Folder);
+        string temp = FileName + ".tmp";
+        File.WriteAllText(temp, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(temp, FileName, true);
+    }
+}

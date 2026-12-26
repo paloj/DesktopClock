@@ -12,6 +12,8 @@ static partial class Tests
         var old = SettingsService.Parse("""{"TopMost":true,"SummonKey":5,"SummonOpacity":0,"Shortcuts":[null,{}]}""");
         Check(!old.Dashboard && old.TopMost && old.SummonKey == DashboardKey.Default &&
             old.SummonOpacity == 1 && old.Shortcuts.Count == 0, "Dashboard defaults");
+        Check(old.TileAppearance.Fill == "#FFFFFF" && old.TileAppearance.Opacity == 0
+            && old.TileAppearance.BorderWidth == 0, "Factory shortcut appearance defaults");
         Check(!DashboardKey.Valid(Keys.K) && !DashboardKey.Valid(Keys.Alt | Keys.F4)
             && !ShortcutTile.Valid("javascript:alert(0)") && !ShortcutTile.Valid("test.exe"), "Reject invalid targets and keys");
         var s = new ClockSettings { Dashboard = true, TopMost = true, BackgroundOpacity = 0,

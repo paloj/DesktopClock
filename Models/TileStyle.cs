@@ -7,10 +7,10 @@ sealed record TileStyle
     public int Gap { get; init; } = 10;
     public int Bottom { get; init; } = 20;
     public int Radius { get; init; } = 14;
-    public string Fill { get; init; } = "#151F2E";
-    public int Opacity { get; init; } = 86;
+    public string Fill { get; init; } = "#FFFFFF";
+    public int Opacity { get; init; }
     public string Border { get; init; } = "#92CFFF";
-    public int BorderWidth { get; init; } = 1;
+    public int BorderWidth { get; init; }
     public int BorderOpacity { get; init; } = 40;
     public string GlowColor { get; init; } = "#61BCFF";
     public int Glow { get; init; }

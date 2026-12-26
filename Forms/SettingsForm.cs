@@ -67,7 +67,7 @@ sealed partial class ClockApplicationContext
             form.Controls.Add(box);
             return box;
         }
-        var display = Choice("Display", 174, i => Change(s => s.Display = screens[i].Id));
+        var display = Choice("Display", 174, i => SelectDisplay(screens[i]));
         var style = Choice("Clock style", 207, i => Change(s => s.Style = (ClockStyle)i));
         style.Items.AddRange(Styles);
         DisplayInfo[]? last = null;
@@ -169,12 +169,16 @@ sealed partial class ClockApplicationContext
         Check("Show weekday", () => settings.Weekday, v => Change(s => s.Weekday = v));
         Check("Burn-in protection", () => settings.Shift, v => Change(s => s.Shift = v));
         Check("Start with Windows", () => settings.Startup, SetStartup);
-        Check("Toggle with Ctrl+Alt+K", () => settings.Hotkey, SetHotkey, true);
+        Check("Visibility hotkey", () => settings.Hotkey, SetHotkey, true);
+        var hotkeyLink = new LinkLabel { Text = "Change…", AutoSize = true, Location = new(160, 594) };
+        hotkeyLink.LinkClicked += (_, _) => ChooseVisibilityKey();
+        form.Controls.Add(hotkeyLink);
+        readers.Add(() => hotkeyLink.Enabled = !settings.Dashboard);
         ButtonAt("Reset to defaults", 16, 635, () =>
         {
             if (settings.Startup) SetStartup(false);
             clock.SetHotkey(false);
-            settings = new() { Startup = settings.Startup, Widgets = settings.Widgets, Shortcuts = settings.Shortcuts,
+            settings = new() { Display = settings.Display, Startup = settings.Startup, Widgets = settings.Widgets, Shortcuts = settings.Shortcuts,
                 Placements = settings.Placements.Where(p => p.Key.StartsWith("widget:") || p.Key.StartsWith("tile:")).ToDictionary() };
             Apply();
             ScheduleSave();
@@ -186,9 +190,10 @@ sealed partial class ClockApplicationContext
         form.Controls.Add(effects);
         ClockHelp.Section(effects, () => settings.Style == ClockStyle.SevenSegment ? "Seven Segment LED" : "Retro Flip Clock");
         bool IsLed() => settings.Style == ClockStyle.SevenSegment;
-        void Effect(string title, int row, Func<int> read, Action<int> write, bool duration = false, bool flip = false)
+        void Effect(string title, int row, Func<int> read, Action<int> write, bool duration = false, bool flip = false,
+            bool zeroIsOff = true)
         {
-            int y = 26 + row * 60;
+            int y = 26 + row * 50;
             var caption = new Label { Text = title, Location = new(12, y), AutoSize = true };
             var value = new Label { Bounds = new(155, y, 82, 20), TextAlign = ContentAlignment.TopRight };
             var track = new TrackBar
@@ -202,7 +207,7 @@ sealed partial class ClockApplicationContext
             {
                 caption.Visible = value.Visible = track.Visible = flip ? settings.Style == ClockStyle.RetroFlip : IsLed();
                 track.Value = read();
-                value.Text = track.Value == 0 ? "Off" : duration ? $"{track.Value} ms" : $"{track.Value}%";
+                value.Text = track.Value == 0 && zeroIsOff ? "Off" : duration ? $"{track.Value} ms" : $"{track.Value}%";
             });
             effects.Controls.AddRange([caption, value, track]);
         }
@@ -211,6 +216,8 @@ sealed partial class ClockApplicationContext
         Effect("Random flicker", 2, () => settings.Flicker, v => Change(s => s.Flicker = v));
         Effect("Outside aging", 3, () => settings.Wear, v => Change(s => s.Wear = v));
         Effect("Inside aging", 4, () => settings.InsideWear, v => Change(s => s.InsideWear = v));
+        Effect("Corner sharpness", 5, () => settings.SegmentCornerSharpness,
+            v => Change(s => s.SegmentCornerSharpness = v), zeroIsOff: false);
         Effect("Flip speed", 0, () => settings.FlipSpeed, v => Change(s => s.FlipSpeed = v), flip: true);
         var hint = new Label { AutoSize = true, Location = new(12, 104), Text = "Move right for faster flips." };
         effects.Controls.Add(hint);

@@ -1,5 +1,6 @@
 using DesktopClock;
 using System.Diagnostics;
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
@@ -44,6 +45,62 @@ static partial class Tests
         Check(ClockMotion.At(boundary, s).Fall == 1, "Zero fade-out remains immediate");
     }
 
+    static void TestLedCorners()
+    {
+        var defaults = SettingsService.Parse("{}");
+        Check(defaults.SegmentCornerSharpness == 100, "Existing settings retain sharp segment corners");
+        Check(SettingsService.Parse("""{"SegmentCornerSharpness":-1}""").SegmentCornerSharpness == 0 &&
+            SettingsService.Parse("""{"SegmentCornerSharpness":101}""").SegmentCornerSharpness == 100,
+            "Corner sharpness is clamped");
+        var roundSettings = new ClockSettings { SegmentCornerSharpness = 0 };
+        Check(SettingsService.Parse(System.Text.Json.JsonSerializer.Serialize(roundSettings)).SegmentCornerSharpness == 0,
+            "Corner sharpness persists");
+
+        using var sharp = new GraphicsPath();
+        using var round = new GraphicsPath();
+        using var intermediate = new GraphicsPath();
+        SevenSegmentRenderer.AddBar(sharp, 100);
+        SevenSegmentRenderer.AddBar(round, 0);
+        SevenSegmentRenderer.AddBar(intermediate, 50);
+        Check(sharp.IsVisible(5, .1f) && !round.IsVisible(5, .1f) && !intermediate.IsVisible(5, .1f),
+            "Corner sharpness rounds the vertices");
+        foreach (var path in new[] { sharp, intermediate, round })
+            Check(path.IsVisible(20, 1) && !path.IsVisible(20, -1) &&
+                path.IsVisible(20, 9) && !path.IsVisible(20, 11),
+                "Corner sharpness preserves straight edges");
+        using var mask = SevenSegmentRenderer.WearMask("0", 0);
+        Check(!mask.IsVisible(18, 1.1f) && mask.IsVisible(33, 1.1f),
+            "Aging mask follows rounded corners and straight edges");
+
+        var settings = new ClockSettings { Style = ClockStyle.SevenSegment, Size = 100, SegmentTransparency = 100 };
+        using var bitmap = new Bitmap(1904, 400);
+        using var canvas = Graphics.FromImage(bitmap);
+        using var renderer = new ClockRenderer();
+        var time = new DateTime(2026, 1, 1);
+        renderer.Draw(canvas, bitmap.Size, settings, time);
+        var sharpCorner = bitmap.GetPixel(72, 4);
+        var straightEdge = bitmap.GetPixel(100, 5);
+        settings.SegmentCornerSharpness = 0;
+        renderer.Draw(canvas, bitmap.Size, settings, time);
+        Check(sharpCorner.R > bitmap.GetPixel(72, 4).R && straightEdge == bitmap.GetPixel(100, 5),
+            "Live rendering updates corners without moving straight edges");
+
+        using var context = new ClockApplicationContext(new() { Enabled = false }, _ => { });
+        using var form = context.CreateSettings();
+        form.Show();
+        var style = form.Controls.OfType<ComboBox>().Single(c => c.Items.Contains("Seven Segment LED"));
+        style.SelectedItem = "Seven Segment LED";
+        var effects = form.Controls.OfType<GroupBox>().Single(b => b.Text == "LED effects");
+        var slider = effects.Controls.OfType<TrackBar>().Single(t => t.AccessibleName == "Corner sharpness");
+        Check(slider.Visible && slider.Value == 100, "Corner sharpness control is visible for LED");
+        slider.Value = 25;
+        style.SelectedItem = "Retro Flip Clock";
+        Check(!slider.Visible, "Corner sharpness control is hidden for other styles");
+        style.SelectedItem = "Seven Segment LED";
+        Check(slider.Visible && slider.Value == 25, "Corner sharpness survives style changes");
+        form.Close();
+    }
+
     [STAThread]
     static void Main(string[] args)
     {
@@ -55,6 +112,16 @@ static partial class Tests
         }
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
+        if (args.Length == 2 && args[0] == "--hold-display")
+        {
+            var lease = ClockInstances.ClaimDisplay(args[1]);
+            if (lease == null) throw new Exception("Test display is already claimed");
+            Console.WriteLine("CLAIMED");
+            Console.Out.Flush();
+            Console.In.ReadLineAsync().Wait(TimeSpan.FromSeconds(10));
+            ClockInstances.ReleaseDisplay(lease);
+            return;
+        }
         if (args.FirstOrDefault() == "--perf") { Performance.Run(args); return; }
         if (args.Contains("--interactive"))
         {
@@ -63,7 +130,10 @@ static partial class Tests
             TestFocus();
         }
         if (args.Contains("--focus")) { TestFocus(); return; }
+        if (args.Contains("--reset-test")) { TestReset(); return; }
+        if (args.Contains("--multi-display")) { TestMultiDisplay(); return; }
         if (args.Contains("--led-fade")) { TestLedFade(); return; }
+        if (args.Contains("--led-corners")) { TestLedCorners(); return; }
         if (args.Contains("--dashboard"))
         {
             TestDashboard(Capture);
@@ -75,6 +145,9 @@ static partial class Tests
             return;
         }
         TestLedFade();
+        TestLedCorners();
+        TestMultiDisplay();
+        TestReset();
         TestHelp(Capture);
         TestWidgets(Capture);
         TestAddonZoo();

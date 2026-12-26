@@ -41,7 +41,7 @@ sealed partial class ClockApplicationContext
         form.AcceptButton = Studio.Button(form, "Apply", 398, 408, 112, () =>
         {
             var binding = choices[mods.SelectedIndex] | (Keys)key.SelectedItem!;
-            Keys active = enabled.Checked ? binding : settings.Hotkey ? DashboardKey.Default : Keys.None;
+            Keys active = enabled.Checked ? binding : settings.Hotkey ? settings.VisibilityKey : Keys.None;
             if (!DashboardKey.Valid(binding) || !clock.SetHotkey(active))
             {
                 if (enabled.Checked || !DashboardKey.Valid(binding))
@@ -52,7 +52,7 @@ sealed partial class ClockApplicationContext
                 }
                 clock.SetHotkey(false);
                 settings.Hotkey = false;
-                Warn("Ctrl+Alt+K is unavailable. Clock visibility hotkey disabled.");
+                Warn($"{DashboardKey.Label(settings.VisibilityKey)} is unavailable. Clock visibility hotkey disabled.");
             }
             Change(s =>
             {

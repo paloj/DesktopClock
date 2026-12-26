@@ -23,6 +23,8 @@ $dotnet = if (Test-Path .tools/dotnet.exe) { '.tools/dotnet.exe' } else { 'dotne
 
 On first launch the clock uses the first secondary display, or the primary on a single-monitor setup. Right-click its tray icon for **Settings**, **Dashboard**, **Mods** and **Layout editor**. Double-click to toggle visibility. Launching the EXE again requests Settings from the running instance. <kbd>Esc</kbd> or <kbd>Alt</kbd> + <kbd>F4</kbd> hides the focused clock or dismisses a summon. Use **Exit** in the tray to quit.
 
+To add another independent clock, choose **Add clock on display** from the tray and select an unused display. Each clock has its own tray icon, settings, dashboard and startup choice. When multiple clocks run, their tray icons show their display numbers; **Identify displays** shows the corresponding display labels on screen. Exiting one clock leaves its settings saved; choose its display again to reopen it. Each active clock needs a different visibility or dashboard hotkey.
+
 | Setup | Configuration |
 | --- | --- |
 | Dedicated display | Leave Dashboard off. Pick a monitor, clock style and background opacity. |
@@ -37,7 +39,7 @@ On first launch the clock uses the first secondary display, or the primary on a 
 | **Modern Minimal** | **Thin Minimal** |
 | ![Blue minimal clock](docs/images/modern.png) | ![Violet thin clock](docs/images/thin.png) |
 
-**LED** gives you separate rise and decay times from 0–800 ms. Fading segments dim quickly, with a subtle afterglow. Try a 100 ms rise and a 220 ms decay. Inactive segments get their own tint, transparency and glow. The lit halo spills across them. Dial in random flicker, scratches on the bars and dust on the surrounding glass independently.
+**LED** gives you separate rise and decay times from 0–800 ms. Fading segments dim quickly, with a subtle afterglow. Try a 100 ms rise and a 220 ms decay. Inactive segments get their own tint, transparency and glow. The lit halo spills across them. Adjust corner sharpness without bending the straight edges, and dial in random flicker, scratches on the bars and dust on the surrounding glass independently.
 
 **Flip** animates only digits that change. The speed slider maps 50% to 450 ms and 100% to 100 ms. Set it to zero for static cards. Card color, transparency and glow are independent of the digits.
 
@@ -146,10 +148,12 @@ Desktop mode puts the window behind other applications. Windows **Show Desktop**
 
 ## Configuration and offline help
 
-Settings live in `%LOCALAPPDATA%\DesktopClock\settings.json`. Use **Exit** in the tray before editing the file, back it up and preserve widget and shortcut IDs. They connect the objects to their placement boxes. Settings save after a short delay. Missing or malformed JSON falls back to defaults.
+The original clock's settings live in `%LOCALAPPDATA%\DesktopClock\settings.json`; additional clocks use separate `settings.<id>.json` files in the same folder. Exit the relevant clock before editing its file, back it up and preserve widget and shortcut IDs. They connect the objects to their placement boxes. Settings save after a short delay. Missing or malformed JSON falls back to defaults.
+
+For a complete reset, exit **every** clock from its tray icon, then double-click `reset.cmd` beside the executable and confirm. Alternatively, run `Start-Process -FilePath '.\DesktopClock.exe' -ArgumentList '-reset' -Wait` from that folder; this command does not ask for confirmation. Both remove all clock settings and their Windows startup entries, but not widget source files or backups. A dialog reports success or failure. The next launch starts with defaults. Reset refuses to run while a clock is running.
 
 - **Display identity** uses the monitor device interface path. An unavailable or ambiguous match leaves the clock hidden. A port or driver change may require selecting the display again.
-- **Startup** uses the current user's Run registry key. Disable **Start with Windows** before moving the EXE and enable it again afterward.
+- **Startup** is configured independently for each clock using the current user's Run registry key. Disable **Start with Windows** for each clock before moving the EXE and enable it again afterward.
 - **Help** ships inside both builds. Press <kbd>F1</kbd> in an editor or browse the [manual](Help/Manual.md). The [AI assistant guide](Help/AI-ASSISTANTS.md) covers field names, limits and JSON examples. Copy or save it from Help without exporting live settings.
 
 ## Source map

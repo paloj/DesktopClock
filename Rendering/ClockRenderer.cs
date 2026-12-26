@@ -19,6 +19,7 @@ sealed class ClockRenderer : IDisposable
     internal ClockMotion Motion { get; private set; }
     internal char Previous { get; private set; }
     internal int DigitIndex { get; private set; }
+    internal int SegmentCornerSharpness => cached!.SegmentCornerSharpness;
     internal readonly SolidBrush Transition = new(Color.Transparent);
     Bitmap? wear;
     readonly Dictionary<Guid, WidgetRenderer> widgets = new();
@@ -245,7 +246,7 @@ sealed class ClockRenderer : IDisposable
         float x = 0;
         if (wear == null && s.Style == ClockStyle.SevenSegment && (s.Wear > 0 || s.InsideWear > 0))
         {
-            using var mask = SevenSegmentRenderer.WearMask(time);
+            using var mask = SevenSegmentRenderer.WearMask(time, s.SegmentCornerSharpness);
             wear = WornGlass.Create(s.Seconds ? 476 : 308, 100, mask, s, ink.Color, paper.Color);
         }
         DigitIndex = 0;
@@ -324,12 +325,43 @@ sealed class SevenSegmentRenderer : IClockRenderer
 {
     public string Family => "Segoe UI";
     static readonly int[] Masks = [63, 6, 91, 79, 102, 109, 125, 7, 127, 111];
-    static readonly Point[] Bar = [new(0,5), new(5,0), new(39,0), new(44,5), new(39,10), new(5,10)];
+    static readonly PointF[] Bar = [new(0,5), new(5,0), new(39,0), new(44,5), new(39,10), new(5,10)];
     static readonly Point[] Positions = [new(13,1), new(63,7), new(63,51), new(13,89),
         new(17,51), new(17,7), new(13,45)];
 
+    internal static void AddBar(GraphicsPath path, int sharpness)
+    {
+        if (sharpness >= 100) { path.AddPolygon(Bar); return; }
+        float amount = (100 - Math.Clamp(sharpness, 0, 100)) / 100f * 0.45f;
+        var before = new PointF[Bar.Length];
+        var after = new PointF[Bar.Length];
+        for (int i = 0; i < Bar.Length; i++)
+        {
+            var vertex = Bar[i];
+            var previous = Bar[(i + Bar.Length - 1) % Bar.Length];
+            var next = Bar[(i + 1) % Bar.Length];
+            float previousLength = MathF.Sqrt(MathF.Pow(previous.X - vertex.X, 2) + MathF.Pow(previous.Y - vertex.Y, 2));
+            float nextLength = MathF.Sqrt(MathF.Pow(next.X - vertex.X, 2) + MathF.Pow(next.Y - vertex.Y, 2));
+            float distance = Math.Min(previousLength, nextLength) * amount;
+            before[i] = new(vertex.X + (previous.X - vertex.X) * distance / previousLength,
+                vertex.Y + (previous.Y - vertex.Y) * distance / previousLength);
+            after[i] = new(vertex.X + (next.X - vertex.X) * distance / nextLength,
+                vertex.Y + (next.Y - vertex.Y) * distance / nextLength);
+        }
+        for (int i = 0; i < Bar.Length; i++)
+        {
+            var vertex = Bar[i];
+            path.AddLine(after[(i + Bar.Length - 1) % Bar.Length], before[i]);
+            path.AddBezier(before[i],
+                new PointF(before[i].X + (vertex.X - before[i].X) * 2 / 3, before[i].Y + (vertex.Y - before[i].Y) * 2 / 3),
+                new PointF(after[i].X + (vertex.X - after[i].X) * 2 / 3, after[i].Y + (vertex.Y - after[i].Y) * 2 / 3),
+                after[i]);
+        }
+        path.CloseFigure();
+    }
+
     // Include unlit bars so a scratch stays in place throughout a fade.
-    internal static GraphicsPath WearMask(string time)
+    internal static GraphicsPath WearMask(string time, int sharpness)
     {
         var mask = new GraphicsPath();
         int x = 0;
@@ -345,7 +377,7 @@ sealed class SevenSegmentRenderer : IClockRenderer
             for (int i = 0; i < Positions.Length; i++)
             {
                 using var bar = new GraphicsPath();
-                bar.AddPolygon(Bar);
+                AddBar(bar, sharpness);
                 using var transform = new Matrix();
                 transform.Translate(x + Positions[i].X, Positions[i].Y);
                 if (i is 1 or 2 or 4 or 5)
@@ -363,6 +395,7 @@ sealed class SevenSegmentRenderer : IClockRenderer
 
     public void DrawDigit(Graphics g, float x, char digit, ClockRenderer resources)
     {
+        var bar = resources.Shape("bar", p => AddBar(p, resources.SegmentCornerSharpness));
         int current = Masks[digit - '0'], previous = Masks[resources.Previous - '0'];
         var motion = resources.Motion;
         int weak = 0;
@@ -397,14 +430,14 @@ sealed class SevenSegmentRenderer : IClockRenderer
                     g.ScaleTransform(0.95f, 1);
                 }
                 if (halo)
-                    resources.Glow.Draw(g, "bar", resources.Shape("bar", p => p.AddPolygon(Bar)), !lit, opacity);
+                    resources.Glow.Draw(g, "bar", bar, !lit, opacity);
                 else if (lit && power < 1)
                 {
                     resources.Transition.Color = Color.FromArgb((int)(power * 255), ((SolidBrush)resources.Ink).Color);
-                    g.FillPolygon(resources.Transition, Bar);
+                    g.FillPath(resources.Transition, bar);
                 }
                 else
-                    g.FillPolygon(lit ? resources.Ink : resources.Dim, Bar);
+                    g.FillPath(lit ? resources.Ink : resources.Dim, bar);
                 g.Restore(state);
             }
         }

@@ -36,6 +36,7 @@ sealed record ClockSettings
     public bool AgeDate { get; set; }
     public int FlipSpeed { get; set; }
     public int SegmentBackgroundGlow { get; set; }
+    public int SegmentCornerSharpness { get; set; } = 100;
     public int FlipBackgroundGlow { get; set; }
     public int SegmentTransparency { get; set; } = 97;
     public int FlipTransparency { get; set; } = 86;
@@ -48,6 +49,7 @@ sealed record ClockSettings
     public bool Shift { get; set; }
     public bool Startup { get; set; }
     public bool Hotkey { get; set; }
+    public Keys VisibilityKey { get; set; } = DashboardKey.Default;
     public bool Dashboard { get; set; }
     public Keys SummonKey { get; set; } = DashboardKey.Default;
     public int SummonOpacity { get; set; } = 75;
@@ -59,15 +61,30 @@ sealed record ClockSettings
 
 static class SettingsService
 {
-    static readonly string Folder = Path.Combine(Environment.GetFolderPath(
+    internal static readonly string Folder = Path.Combine(Environment.GetFolderPath(
         Environment.SpecialFolder.LocalApplicationData), "DesktopClock");
-    static readonly string FileName = Path.Combine(Folder, "settings.json");
 
-    public static ClockSettings Load()
+    internal static string PathFor(string id, string? folder = null)
+    {
+        if (!ClockInstances.Valid(id)) throw new ArgumentException("Invalid clock instance ID.", nameof(id));
+        return Path.Combine(folder ?? Folder, id == ClockInstances.Default ? "settings.json" : $"settings.{id}.json");
+    }
+
+    public static IEnumerable<string> Profiles(string? folder = null)
+    {
+        folder ??= Folder;
+        if (!Directory.Exists(folder)) return [ClockInstances.Default];
+        return Directory.EnumerateFiles(folder, "settings.*.json")
+            .Select(path => Path.GetFileName(path)["settings.".Length..^".json".Length])
+            .Where(id => id != ClockInstances.Default && ClockInstances.Valid(id))
+            .Prepend(ClockInstances.Default).ToArray();
+    }
+
+    public static ClockSettings Load(string id = ClockInstances.Default)
     {
         try
         {
-            return Parse(File.ReadAllText(FileName));
+            return Parse(File.ReadAllText(PathFor(id)));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -102,6 +119,7 @@ static class SettingsService
         s.BackgroundOpacity = Math.Clamp(s.BackgroundOpacity, 0, 100);
         s.SummonOpacity = Math.Clamp(s.SummonOpacity, 1, 100);
         if (!DashboardKey.Valid(s.SummonKey)) s.SummonKey = DashboardKey.Default;
+        if (!DashboardKey.Valid(s.VisibilityKey)) s.VisibilityKey = DashboardKey.Default;
         s.Glow = Math.Clamp(s.Glow, 0, 100);
         s.FadeInMs = Math.Clamp(s.FadeInMs, 0, 800);
         s.FadeOutMs = Math.Clamp(s.FadeOutMs, 0, 800);
@@ -111,6 +129,7 @@ static class SettingsService
         if (string.IsNullOrWhiteSpace(s.DateFont) || s.DateFont.Length > 128) s.DateFont = null;
         s.FlipSpeed = Math.Clamp(s.FlipSpeed, 0, 100);
         s.SegmentBackgroundGlow = Math.Clamp(s.SegmentBackgroundGlow, 0, 100);
+        s.SegmentCornerSharpness = Math.Clamp(s.SegmentCornerSharpness, 0, 100);
         s.FlipBackgroundGlow = Math.Clamp(s.FlipBackgroundGlow, 0, 100);
         s.SegmentTransparency = Math.Clamp(s.SegmentTransparency, 0, 100);
         s.FlipTransparency = Math.Clamp(s.FlipTransparency, 0, 100);
@@ -125,11 +144,12 @@ static class SettingsService
             color[0] == '#' && color.Skip(1).All(Uri.IsHexDigit);
     }
 
-    public static void Save(ClockSettings settings)
+    public static void Save(ClockSettings settings, string id = ClockInstances.Default)
     {
         Directory.CreateDirectory(Folder);
-        string temp = FileName + ".tmp";
+        string file = PathFor(id);
+        string temp = file + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
-        File.Move(temp, FileName, true);
+        File.Move(temp, file, true);
     }
 }

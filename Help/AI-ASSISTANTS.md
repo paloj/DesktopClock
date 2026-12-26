@@ -48,7 +48,11 @@ Choose Copy topic to copy this page or select one request and press Ctrl+C. Supp
 
     %LOCALAPPDATA%\DesktopClock\settings.json
 
+Additional clocks use separate settings.<id>.json files in the same folder. Identify the intended clock by its saved Display before editing; back up all settings files when preserving all clocks.
+
 Expand the environment variable for the intended Windows user. Use the app's Settings for an ordinary interactive change. For direct JSON edits, use the following procedure.
+
+For a complete reset, the user can exit every clock and run `Start-Process -FilePath '.\DesktopClock.exe' -ArgumentList '-reset' -Wait` from the executable's folder. This deletes all clock settings and their Windows startup entries without a confirmation prompt. Never run it without the user's explicit approval. It leaves widget source files and backups intact.
 
 1. Ask the user to exit via tray → Exit if you cannot close the app normally. Hiding it or closing Settings is insufficient. The running process holds state in memory and can overwrite an external edit.
 2. Read the current file after exit. Preserve a dated byte-for-byte backup. If it does not exist, start the app, change a setting and exit to establish a baseline.
@@ -75,7 +79,8 @@ Root object properties are case-sensitive. Flags are JSON booleans. Percentages,
     TopMost       boolean, default false
     Shift         boolean, burn-in movement, default false
     Startup       boolean, actual state comes from Windows at startup
-    Hotkey        boolean, Ctrl+Alt+K, default false
+    Hotkey        boolean, visibility hotkey enabled, default false
+    VisibilityKey integer Windows Forms Keys flags. Default 393291 (Ctrl+Alt+K). Use the UI to check availability.
     Dashboard     boolean, default false. Desktop mode takes precedence over TopMost and Hotkey.
     SummonKey     integer Windows Forms Keys flags. Default 393291 (Ctrl+Alt+K). Use the UI to check availability.
     SummonOpacity integer 1–100, default 75. BackgroundOpacity remains independent.
@@ -117,6 +122,7 @@ Preserve Display exactly. It is not a monitor number. Null selects the first sec
     SegmentColor              color or null
     SegmentTransparency       0–100, default 97
     SegmentBackgroundGlow     0–100, default 0
+    SegmentCornerSharpness    0–100, default 100. Lower values round segment corners without curving the straight edges.
     FlipCardColor             color or null
     FlipTransparency          0–100, default 86
     FlipBackgroundGlow        0–100, default 0

@@ -26,7 +26,9 @@ For help writing a configuration with an assistant, open AI assistant guide. You
 
 Double-click toggles Show clock. A check mark means that you want the clock displayed. The selected display must also be available. Right-click for display and style choices, colors, seconds, date, Always on top, Settings, Mods, Layout editor, Help, startup and Exit.
 
-Launching the same app again requests Settings in the running instance. There is only one instance in the Windows session.
+Launching the same app again requests Settings in the original running instance. For another clock, use Add clock on display and choose an unused display. Each clock has its own process, icon, settings, dashboard and Exit command. If you exit a clock, choose its display again to reopen its saved settings.
+
+When multiple clocks are running, the tray icons show display numbers. Identify displays briefly shows the matching display labels on screen. These labels are Windows display device names and may not match the numbers in Windows Settings. If a display is disconnected, its clock stays in the tray and returns when that display reconnects.
 
 ### Keyboard reference
 
@@ -39,7 +41,7 @@ Launching the same app again requests Settings in the running instance. There is
     Ctrl+F             Search Help
     Alt+Left / Right   Help history
 
-If Ctrl+Alt+K is already registered by another application, Windows can refuse it. Use the tray icon or release the shortcut in that application before enabling it again.
+If a shortcut is already registered by another clock or application, Windows refuses it. Choose a different visibility hotkey in Settings or from the tray menu; choose the dashboard hotkey in Dashboard settings.
 
 ## When changes are saved
 
@@ -54,6 +56,8 @@ In Layout editor, edits are a draft, including widgets created from its toolbar.
 Reset element restores automatic positioning for one selected item. Reset all positions and zoom clears all custom boxes, including hidden ones, and sets global scale to 100%.
 
 Reset to defaults in Settings resets the clock's appearance and behavior, including the startup and hotkey choices. It preserves widgets and their custom boxes. Back up the settings file first if you want to compare configurations.
+
+For a complete reset of every clock, first exit all clocks using their tray icons. From PowerShell in the executable's folder, run `Start-Process -FilePath '.\DesktopClock.exe' -ArgumentList '-reset' -Wait`. The command immediately deletes all clock settings and their Windows startup entries, then displays the result. It refuses to run while a clock is active. Widget source files and backups are not deleted. The next launch starts with defaults.
 
 # Clock settings
 
@@ -79,7 +83,7 @@ Digit glow adds a halo to digits and colons. Start around 20%. If numbers merge,
 
 ### Where to go next
 
-Choose a style to reveal its controls. LED and Flip have separate background layers. Mods manages additional text. Layout editor controls positions. Start with Windows and Toggle with Ctrl+Alt+K are optional. Burn-in protection makes small periodic shifts.
+Choose a style to reveal its controls. LED and Flip have separate background layers. Mods manages additional text. Layout editor controls positions. Start with Windows and the configurable visibility hotkey are optional. Burn-in protection makes small periodic shifts.
 
 ## Displays and startup
 
@@ -93,7 +97,7 @@ If the saved display disconnects or cannot be uniquely identified, the clock hid
 2. Open Settings and enable Start with Windows.
 3. To move it later, disable startup, exit, move the executable and re-enable startup from its new location.
 
-Startup is per Windows user. No service is installed. Portable copies share the same per-user settings. The clock follows Windows sleep and display power policies. It refreshes after resume.
+Startup is per clock and Windows user. Enable it separately for each clock you want to restore at sign-in. No service is installed. Portable copies share the same per-user clock settings. Each clock follows Windows sleep and display power policies. It refreshes after resume.
 
 ### Burn-in protection
 
@@ -123,6 +127,7 @@ Each digit has seven bars. Unlit bars and their halo are drawn first. The lit ha
 2. Set Number background transparency to 97%. At 100% the inactive bars and their glow disappear. At 0% their full color is visible.
 3. Try Digit glow 30% and Number background glow 0%. Raise the second value slowly to light the inactive outlines.
 4. Choose Dim segment color for a separate hue. Its glow follows that hue. Match dim segments to clock restores the link.
+5. Adjust Corner sharpness to round only the segment corners. At 100% the original sharp corners remain; at 0% they are most rounded.
 
 ### Transitions and aging
 
@@ -375,14 +380,16 @@ The widget preview uses a sample box. Layout editor uses the chosen display's sh
 
 ## Back up and restore
 
-Your settings are stored per Windows user. All copies of Desktop Clock run under that user share this file.
+Your settings are stored per Windows user. The original clock uses this file:
 
     %LOCALAPPDATA%\DesktopClock\settings.json
 
-1. Choose Exit in the tray. Hiding the clock leaves it running.
+Additional clocks use separate settings.<id>.json files in the same folder. Each file belongs to one clock and stores its display identity. Back up all of them to preserve all clocks.
+
+1. Choose Exit in the relevant clock's tray. Hiding the clock leaves it running.
 2. Open File Explorer and paste %LOCALAPPDATA%\DesktopClock into its address bar.
-3. Copy settings.json to a dated backup. Back up referenced data files separately if you need them.
-4. To restore, exit the clock again, keep a copy of the current file, replace settings.json with your backup and relaunch.
+3. Copy the relevant settings file to a dated backup. Back up referenced data files separately if you need them.
+4. To restore, exit the clock again, keep a copy of the current file, replace it with your backup and relaunch.
 5. Check Display and Mods. Paths and installed fonts can differ between machines. Set Start with Windows from the app on the destination machine.
 
 A missing or invalid settings file can cause default settings to appear. Stop the app before repairing a copy. JSON requires double quotes, valid commas and escaped backslashes in Windows paths. The AI assistant guide lists supported properties and examples.

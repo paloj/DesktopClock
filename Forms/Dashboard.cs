@@ -77,8 +77,8 @@ sealed partial class ClockApplicationContext
     {
         if (clock.Summoned) { Dismiss(true); return; }
         if (!settings.Dashboard || Application.OpenForms.Cast<Form>().Any(f => f.Modal)) return;
-        var display = DisplayService.Resolve(screens, settings);
-        if (display == null) { Warn("Select an available display in Settings."); return; }
+        var display = ResolveDisplay(settings);
+        if (display == null) { Warn("Select an available, unused display in Settings."); return; }
         previousWindow = GetForegroundWindow();
         clock.Apply(settings, display, true);
         sources.Configure(settings.Widgets);
@@ -106,7 +106,7 @@ sealed partial class ClockApplicationContext
             && previousWindow != clock.Handle && IsWindowVisible(previousWindow);
         if (returnFocus) SetForegroundWindow(previousWindow);
         previousWindow = 0;
-        clock.Apply(settings, DisplayService.Resolve(screens, settings));
+        clock.Apply(settings, ResolveDisplay(settings));
         sources.Configure(clock.Visible || dialog != null || managing ? settings.Widgets : null);
     }
 

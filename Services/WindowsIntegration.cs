@@ -26,14 +26,18 @@ sealed partial class ClockApplicationContext
     [DllImport("user32.dll")]
     static extern bool ShowWindow(IntPtr hwnd, int command);
 
-    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    internal const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     void SetStartup(bool enabled)
     {
         try
         {
             using var key = Registry.CurrentUser.CreateSubKey(RunKey);
-            if (enabled) key.SetValue("DesktopClock", $"\"{Application.ExecutablePath}\"");
-            else key.DeleteValue("DesktopClock", false);
+            string id = instanceId ?? ClockInstances.Default;
+            string name = ClockInstances.StartupName(id);
+            string command = $"\"{Application.ExecutablePath}\"" +
+                (id == ClockInstances.Default ? "" : $" --instance {id}");
+            if (enabled) key.SetValue(name, command);
+            else key.DeleteValue(name, false);
             Change(s => s.Startup = enabled);
         }
         catch (Exception e) when (e is UnauthorizedAccessException or IOException or System.Security.SecurityException)
@@ -45,12 +49,45 @@ sealed partial class ClockApplicationContext
 
     void SetHotkey(bool enabled)
     {
-        if (!clock.SetHotkey(enabled))
+        if (!clock.SetHotkey(enabled ? settings.VisibilityKey : Keys.None))
         {
-            Warn("Ctrl+Alt+K is unavailable. Another application may be using it.");
-            enabled = false;
+            Warn($"{DashboardKey.Label(settings.VisibilityKey)} is unavailable. Choose another visibility hotkey.");
+            UpdateSettings();
+            return;
         }
         Change(s => s.Hotkey = enabled);
+    }
+
+    void ChooseVisibilityKey()
+    {
+        using var form = new Form { Icon = tray.Icon };
+        Studio.Dialog(form, "Visibility hotkey", 440, 190);
+        Studio.Label(form, "Choose a shortcut for this clock.", 20, 16, 400);
+        Keys[] choices = [Keys.Control | Keys.Alt, Keys.Control | Keys.Shift, Keys.Alt | Keys.Shift,
+            Keys.Control | Keys.Alt | Keys.Shift, Keys.Control, Keys.Alt];
+        var mods = new ComboBox { Bounds = new(20, 55, 230, 26), DropDownStyle = ComboBoxStyle.DropDownList };
+        foreach (var m in choices) mods.Items.Add(DashboardKey.Label(m | Keys.K)[..^2]);
+        mods.SelectedIndex = Array.IndexOf(choices, settings.VisibilityKey & Keys.Modifiers);
+        var key = new ComboBox { Bounds = new(260, 55, 150, 26), DropDownStyle = ComboBoxStyle.DropDownList };
+        foreach (Keys k in Enum.GetValues<Keys>().Distinct().Where(k => (k & Keys.Modifiers) == 0 && DashboardKey.Valid(Keys.Control | k)))
+            key.Items.Add(k);
+        key.SelectedItem = settings.VisibilityKey & Keys.KeyCode;
+        form.Controls.AddRange([mods, key]);
+        form.CancelButton = Studio.Button(form, "Cancel", 196, 132, 100, form.Close);
+        form.AcceptButton = Studio.Button(form, "Apply", 310, 132, 100, () =>
+        {
+            if (mods.SelectedIndex < 0 || key.SelectedItem is not Keys selected) return;
+            var binding = choices[mods.SelectedIndex] | selected;
+            if (!DashboardKey.Valid(binding) || (settings.Hotkey && !settings.Dashboard && !clock.SetHotkey(binding)))
+            {
+                MessageBox.Show(form, "This combination is reserved or already in use. Choose another hotkey.",
+                    "Hotkey unavailable", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            Change(s => s.VisibilityKey = binding);
+            form.Close();
+        }, true);
+        form.ShowDialog(dialog);
     }
 }
 

@@ -10,19 +10,19 @@ sealed record ClockSettings
 {
     public bool Enabled { get; set; } = true;
     public string? Display { get; set; }
-    public ClockStyle Style { get; set; }
-    public string Foreground { get; set; } = "#FFFFFF";
+    public ClockStyle Style { get; set; } = ClockStyle.SevenSegment;
+    public string Foreground { get; set; } = "#D90005";
     public string Background { get; set; } = "#000000";
     public int BackgroundOpacity { get; set; } = 100;
     public string? SegmentColor { get; set; }
     public string? FlipCardColor { get; set; }
-    public int Brightness { get; set; } = 100;
-    public int Glow { get; set; }
-    public int FadeInMs { get; set; }
-    public int FadeOutMs { get; set; }
+    public int Brightness { get; set; } = 88;
+    public int Glow { get; set; } = 27;
+    public int FadeInMs { get; set; } = 39;
+    public int FadeOutMs { get; set; } = 255;
     public int Flicker { get; set; }
-    public int Wear { get; set; }
-    public int InsideWear { get; set; }
+    public int Wear { get; set; } = 34;
+    public int InsideWear { get; set; } = 30;
     public string? DateFont { get; set; }
     public string? DateColor { get; set; }
     public int DateGlow { get; set; }
@@ -35,12 +35,12 @@ sealed record ClockSettings
     public List<Widget> Widgets { get; set; } = [];
     public bool AgeDate { get; set; }
     public int FlipSpeed { get; set; }
-    public int SegmentBackgroundGlow { get; set; }
-    public int SegmentCornerSharpness { get; set; } = 100;
+    public int SegmentBackgroundGlow { get; set; } = 9;
+    public int SegmentCornerSharpness { get; set; } = 19;
     public int FlipBackgroundGlow { get; set; }
-    public int SegmentTransparency { get; set; } = 97;
+    public int SegmentTransparency { get; set; } = 91;
     public int FlipTransparency { get; set; } = 86;
-    public int Size { get; set; } = 85;
+    public int Size { get; set; } = 64;
     public bool Seconds { get; set; } = true;
     public bool Date { get; set; }
     public bool Weekday { get; set; }

@@ -20,12 +20,17 @@ sealed partial class ClockApplicationContext : ApplicationContext
 
     public ClockApplicationContext() : this(SettingsService.Load(), SettingsService.Save) { }
 
-    internal ClockApplicationContext(ClockSettings initial, Action<ClockSettings> persist)
+    internal ClockApplicationContext(ClockSettings initial, Action<ClockSettings> persist,
+        Func<DisplayInfo[]>? readDisplays = null, Action<string>? launchTarget = null)
     {
+        this.readDisplays = readDisplays ?? DisplayService.Read;
+        this.launchTarget = launchTarget ?? OpenTarget;
         settings = initial;
         this.persist = persist;
-        clock = new(() => Change(s => s.Enabled = false));
+        clock = new(HideOrDismiss);
         clock.Initialize();
+        clock.TileClick += TileClick;
+        clock.MenuRequested += ShowDashboardMenu;
         clock.TransparencyFailed += Warn;
         sources = new(clock, changed =>
         {
@@ -37,13 +42,13 @@ sealed partial class ClockApplicationContext : ApplicationContext
         tray.ContextMenuStrip = TrayMenu;
         tray.DoubleClick += (_, _) => Toggle();
         tray.Visible = true;
-        TrayMenu.Opening += (_, e) => { BuildMenu(); e.Cancel = false; };
+        TrayMenu.Opening += (_, e) => { BuildMenu(TrayMenu); e.Cancel = false; };
         save.Tick += (_, _) => Save();
         reconnect.Tick += (_, _) => { reconnect.Stop(); Detect(); };
         SystemEvents.DisplaySettingsChanged += DisplaysChanged;
         SystemEvents.PowerModeChanged += PowerChanged;
         SystemEvents.TimeChanged += TimeChanged;
-        clock.HotkeyPressed += Toggle;
+        clock.HotkeyPressed += () => { if (settings.Dashboard) ToggleSummon(); else Toggle(); };
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKey);
@@ -54,7 +59,11 @@ sealed partial class ClockApplicationContext : ApplicationContext
             Warn("Could not read Windows startup settings.");
         }
         Detect();
-        if (settings.Hotkey) SetHotkey(true);
+        if (settings.Dashboard)
+        {
+            if (!clock.SetHotkey(settings.SummonKey)) Warn("Summon key unavailable. Choose another key in Dashboard settings.");
+        }
+        else if (settings.Hotkey) SetHotkey(true);
     }
 
     void Post(Action action)
@@ -63,7 +72,13 @@ sealed partial class ClockApplicationContext : ApplicationContext
         catch (InvalidOperationException) when (clock.Disposing || clock.IsDisposed) { }
     }
 
-    public void RequestSettings() => Post(OpenSettings);
+    public void RequestSettings() => Post(() =>
+    {
+        if (TrayMenu.Visible) TrayMenu.Close();
+        if (DashboardMenu.Visible) DashboardMenu.Close();
+        Dismiss(false);
+        OpenSettings();
+    });
     void TimeChanged(object? sender, EventArgs e) => Post(clock.RefreshTime);
     void PowerChanged(object sender, PowerModeChangedEventArgs e)
     {
@@ -76,9 +91,11 @@ sealed partial class ClockApplicationContext : ApplicationContext
         reconnect.Start();
     });
 
+    readonly Func<DisplayInfo[]> readDisplays;
     void Detect()
     {
-        screens = DisplayService.Read();
+        Dismiss(false);
+        screens = readDisplays();
         var previous = settings.Display;
         Apply();
         if (previous != settings.Display) ScheduleSave();
@@ -87,7 +104,7 @@ sealed partial class ClockApplicationContext : ApplicationContext
     void Apply()
     {
         var display = DisplayService.Resolve(screens, settings);
-        clock.Apply(settings, display);
+        clock.Apply(settings, display, clock.Summoned);
         sources.Configure(clock.Visible || dialog != null || managing ? settings.Widgets : null);
         tray.Text = display == null ? "Desktop Clock · Display unavailable" : "Desktop Clock";
         UpdateSettings();
@@ -113,11 +130,15 @@ sealed partial class ClockApplicationContext : ApplicationContext
     }
 
     void Warn(string message) => tray.ShowBalloonTip(4000, "Desktop Clock", message, ToolTipIcon.Warning);
-    void Toggle() => Change(s => s.Enabled = !s.Enabled);
-
-    void BuildMenu()
+    void Toggle()
     {
-        var items = TrayMenu.Items;
+        if (clock.Summoned) Dismiss(true);
+        else Change(s => s.Enabled = !s.Enabled);
+    }
+
+    void BuildMenu(ContextMenuStrip menu, int tile = TileStrip.Empty)
+    {
+        var items = menu.Items;
         while (items.Count > 0) items[0].Dispose();
         static ToolStripMenuItem Add(ToolStripItemCollection parent, string title, Action? action = null, bool check = false)
         {
@@ -126,7 +147,22 @@ sealed partial class ClockApplicationContext : ApplicationContext
             parent.Add(item);
             return item;
         }
-        Add(items, "Show clock", Toggle, settings.Enabled);
+        void Edit(Action action) => Post(() => { Dismiss(false); action(); });
+        if (settings.Dashboard)
+        {
+            if (tile >= 0)
+            {
+                var shortcut = settings.Shortcuts[tile];
+                Add(items, "Open", () => Post(() => Launch(shortcut)));
+                Add(items, "Edit shortcut…", () => Edit(() => EditShortcut(tile)));
+                Add(items, "Remove shortcut…", () => Edit(() => RemoveShortcut(shortcut)));
+                items.Add(new ToolStripSeparator());
+            }
+            Add(items, "+ Add shortcut…", () => Edit(() => EditShortcut(-1)));
+            Add(items, clock.Summoned ? "Dismiss dashboard" : "Summon dashboard", () => Post(ToggleSummon));
+        }
+        Add(items, "Dashboard…", () => Edit(OpenDashboard));
+        if (!clock.Summoned) Add(items, "Show clock", Toggle, settings.Enabled);
         var displays = Add(items, "Select display").DropDownItems;
         foreach (var d in screens)
             Add(displays, d.Name, () => Change(s => s.Display = d.Id), settings.Display == d.Id);
@@ -144,20 +180,22 @@ sealed partial class ClockApplicationContext : ApplicationContext
                 string value = i == -1 ? "#000000" : Values[i];
                 Add(colors, i == -1 ? "Black" : Colors[i], () => SetColor(foreground, value), current == value);
             }
-            Add(colors, "Custom…", () => PickColor(foreground), current != "#000000" && !Values.Contains(current));
+            Add(colors, "Custom…", () => Edit(() => PickColor(foreground)), current != "#000000" && !Values.Contains(current));
         }
         Add(items, "Show seconds", () => Change(s => s.Seconds = !s.Seconds), settings.Seconds);
         Add(items, "Show date", () => Change(s => s.Date = !s.Date), settings.Date);
-        Add(items, "Always on top", () => Change(s => s.TopMost = !s.TopMost), settings.TopMost);
+        if (!settings.Dashboard)
+            Add(items, "Always on top", () => Change(s => s.TopMost = !s.TopMost), settings.TopMost);
         items.Add(new ToolStripSeparator());
         // Let the tray menu finish closing before the dialog takes focus.
         Add(items, "Settings…", RequestSettings);
-        Add(items, "Mods…", () => Post(() => OpenMods(dialog)));
-        Add(items, "Layout editor…", () => Post(() => OpenPlacement(dialog)));
-        Add(items, "Help…", () => Post(() => ClockHelp.Open(dialog, "Getting started")));
-        Add(items, "Help for AI assistants…", () => Post(() => ClockHelp.Open(dialog, "AI assistant guide")));
+        Add(items, "Mods…", () => Edit(() => OpenMods(dialog)));
+        Add(items, "Layout editor…", () => Edit(() => OpenPlacement(dialog)));
+        Add(items, "Help…", () => Edit(() => ClockHelp.Open(dialog, settings.Dashboard ? "Dashboard" : "Getting started")));
+        Add(items, "Help for AI assistants…", () => Edit(() => ClockHelp.Open(dialog, "AI assistant guide")));
         Add(items, "Start with Windows", () => SetStartup(!settings.Startup), settings.Startup);
-        Add(items, "Exit", ExitThread);
+        if (menu != TrayMenu) Add(items, "Hide dashboard", () => Post(() => { Dismiss(false); Change(s => s.Enabled = false); }));
+        Add(items, "Exit", () => Post(ExitThread));
     }
 
     void SetColor(bool foreground, string value) => Change(s =>
@@ -193,6 +231,7 @@ sealed partial class ClockApplicationContext : ApplicationContext
             tray.Icon?.Dispose();
             tray.Dispose();
             TrayMenu.Dispose();
+            DashboardMenu.Dispose();
             clock.SetHotkey(false);
             clock.Dispose();
         }

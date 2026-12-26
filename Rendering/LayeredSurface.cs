@@ -77,9 +77,14 @@ sealed class LayeredSurface : IDisposable
         catch { Dispose(); throw; }
     }
 
-    public void Present(IntPtr window, ClockRenderer renderer, ClockSettings settings)
+    public void Present(IntPtr window, ClockRenderer renderer, ClockSettings settings, TileStrip tiles, TileFrame frame)
     {
-        renderer.Draw(graphics!, Size, settings, DateTime.Now);
+        var options = frame.Motion == null ? settings : settings with
+        {
+            BackgroundOpacity = Math.Max(1, (int)Math.Round(settings.BackgroundOpacity * frame.Background))
+        };
+        renderer.Draw(graphics!, Size, options, DateTime.Now);
+        tiles.Draw(graphics!, renderer, frame: frame);
         graphics!.Flush(System.Drawing.Drawing2D.FlushIntention.Sync);
         var origin = Point.Empty;
         var size = Size;

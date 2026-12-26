@@ -52,7 +52,7 @@ sealed partial class PlacementForm
             for (float y = renderer.Origin.Y % spacing; y < surface.Height; y += spacing)
                 g.DrawLine(grid, 0, y, surface.Width, y);
         }
-        if (parts.SelectedIndex < 0) return;
+        if (parts.SelectedIndex < 0 || (Key.StartsWith("tile:") && !tiles.Visible(Key))) return;
         var box = Pixels(Key);
         using var outline = new Pen(Color.DeepSkyBlue, LogicalToDeviceUnits(2));
         g.DrawRectangle(outline, box);
@@ -69,10 +69,14 @@ sealed partial class PlacementForm
         var selected = Pixels(Key);
         foreach (var (edge, handle) in Handles(selected))
             if (RectangleF.Inflate(handle, 2, 2).Contains(point)) return (Key, edge);
+        // Match dashboard stacking even when a tile overlaps a clock digit.
+        int tile = tiles.Hit(point);
+        if (tile >= 0 || tile == TileStrip.Add) return (tiles.Key(tile), Edge.Move);
         if (selected.Contains(point)) return (Key, Edge.Move);
         for (int i = parts.Items.Count - 1; i >= 0; i--)
         {
             string key = (string)parts.Items[i]!;
+            if (key.StartsWith("tile:") && !tiles.Visible(key)) continue;
             if (Pixels(key).Contains(point)) return (key, Edge.Move);
         }
         return (null, Edge.Move);

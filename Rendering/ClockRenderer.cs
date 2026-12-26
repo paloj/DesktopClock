@@ -180,10 +180,12 @@ sealed class ClockRenderer : IDisposable
         return new FontFamily(style.Family);
     }
 
+    internal static float LogicalWidth(ClockSettings s) => (s.Seconds ? 476 : 308) + (s.Use24Hour ? 0 : 55);
+
     public void Draw(Graphics g, Size size, ClockSettings s, DateTime now, bool preview = false)
     {
         if (size.Width < 1 || size.Height < 1) return;
-        float width = (s.Seconds ? 476 : 308) + (s.Use24Hour ? 0 : 55);
+        float width = LogicalWidth(s);
         // Moving an element does not change its glyphs, textures or glow tiles.
         if (cached != null)
         {

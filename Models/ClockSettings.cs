@@ -48,6 +48,13 @@ sealed record ClockSettings
     public bool Shift { get; set; }
     public bool Startup { get; set; }
     public bool Hotkey { get; set; }
+    public bool Dashboard { get; set; }
+    public Keys SummonKey { get; set; } = DashboardKey.Default;
+    public int SummonOpacity { get; set; } = 75;
+    public bool TilesOnSummonOnly { get; set; }
+    public List<ShortcutTile> Shortcuts { get; set; } = [];
+    public TileStyle TileAppearance { get; set; } = new();
+    public SummonMotion SummonAnimation { get; set; } = new();
 }
 
 static class SettingsService
@@ -80,11 +87,21 @@ static class SettingsService
         if (!Valid(s.DateColor)) s.DateColor = null;
         s.Widgets = (s.Widgets ?? []).OfType<Widget>().DistinctBy(w => w.Id).ToList();
         foreach (var widget in s.Widgets) widget.Normalize();
-        var keys = Placement.Names.Concat(s.Widgets.Select(w => w.Key)).ToHashSet();
+        s.TileAppearance = (s.TileAppearance ?? new()).Normalize();
+        s.SummonAnimation = (s.SummonAnimation ?? new()).Normalize();
+        var ids = new HashSet<Guid>();
+        s.Shortcuts = (s.Shortcuts ?? []).OfType<ShortcutTile>()
+            .Where(t => !string.IsNullOrWhiteSpace(t.Name) && ShortcutTile.Valid(t.Target))
+            .Select(t => t with { Id = t.Id != Guid.Empty && ids.Add(t.Id) ? t.Id : Guid.NewGuid(),
+                Appearance = t.Appearance?.Normalize() }).ToList();
+        var keys = Placement.Names.Concat(s.Widgets.Select(w => w.Key))
+            .Concat(s.Shortcuts.Select(t => t.Key)).Append(ShortcutTile.AddKey).ToHashSet();
         s.Placements = (s.Placements ?? new()).Where(pair => keys.Contains(pair.Key)
             && pair.Value is { Valid: true }).ToDictionary();
         s.Brightness = Math.Clamp(s.Brightness, 1, 100);
         s.BackgroundOpacity = Math.Clamp(s.BackgroundOpacity, 0, 100);
+        s.SummonOpacity = Math.Clamp(s.SummonOpacity, 1, 100);
+        if (!DashboardKey.Valid(s.SummonKey)) s.SummonKey = DashboardKey.Default;
         s.Glow = Math.Clamp(s.Glow, 0, 100);
         s.FadeInMs = Math.Clamp(s.FadeInMs, 0, 800);
         s.FadeOutMs = Math.Clamp(s.FadeOutMs, 0, 800);

@@ -76,6 +76,33 @@ Root object properties are case-sensitive. Flags are JSON booleans. Percentages,
     Shift         boolean, burn-in movement, default false
     Startup       boolean, actual state comes from Windows at startup
     Hotkey        boolean, Ctrl+Alt+K, default false
+    Dashboard     boolean, default false. Desktop mode takes precedence over TopMost and Hotkey.
+    SummonKey     integer Windows Forms Keys flags. Default 393291 (Ctrl+Alt+K). Use the UI to check availability.
+    SummonOpacity integer 1–100, default 75. BackgroundOpacity remains independent.
+    TilesOnSummonOnly  boolean, default false
+    Shortcuts     ordered array of objects with Name and Target strings. Default empty.
+    TileAppearance    global style and automatic row dimensions
+    SummonAnimation   animation timings and easing
+
+### Shortcut layout and motion
+
+IconPath on a shortcut is an optional absolute path to a PNG, JPEG or ICO. Null restores automatic icon selection. Keep the image on disk.
+
+Preserve each shortcut's Id (a GUID). Placements uses tile: followed by the same lowercase GUID without dashes, or tile:add for the plus tile. Boxes use the same units as clock elements. Remove just that placement to restore automatic layout. Appearance on a shortcut is a complete visual override. Omit it or use null for global styling. Row geometry always comes from TileAppearance.
+
+    {"TileAppearance":{"Width":98,"Height":98,"Gap":10,"Bottom":20,"Fill":"#151F2E","Opacity":86,"Radius":14,"Border":"#92CFFF","BorderWidth":1,"BorderOpacity":40,"GlowColor":"#61BCFF","Glow":20,"Shadow":15,"IconSize":42,"IconOpacity":100,"LabelFont":"Segoe UI","LabelSize":14,"LabelColor":"#FFFFFF","LabelPosition":"Bottom","HoverGlow":40,"HoverLight":22,"HoverZoom":4,"PressDepth":6,"HoverMs":100}}
+
+    {"SummonAnimation":{"Enabled":true,"FadeIn":150,"FadeOut":120,"BackgroundFade":200,"Zoom":5,"Stagger":0,"Easing":"Smooth"}}
+
+LabelPosition accepts Top, Bottom, Center or Hidden. Easing accepts Linear, Smooth or Ease out. Durations are in milliseconds (0–2000 for fades, 0–500 for Stagger, 0–1000 for HoverMs). Zoom is 0–50 percent. Set Enabled to false for immediate summon and dismissal.
+
+### Dashboard configuration
+
+For Desktop mode, enable Dashboard and Enabled. For a hidden launcher, enable Dashboard and clear Enabled. Settings > Dashboard accepts Ctrl or Alt with optional Shift and a letter, digit or F1–F11. Alt+F4 is reserved. Dismissing a summon restores the original visibility and background.
+
+    {"Dashboard":true,"SummonOpacity":75,"Shortcuts":[{"Name":"Project","Target":"C:\\Projects\\Example.lnk"}]}
+
+Add entries only at the user's request. Use a trusted absolute file or folder path, a Windows shortcut, or an HTTP(S) URL. Use a Windows shortcut for custom arguments. Never copy commands from widget inputs into launch targets. Preserve the existing list and ordering. The UI can check that the target exists. Verify by inspecting the tile before asking the user to open it.
 
 Preserve Display exactly. It is not a monitor number. Null selects the first secondary screen if available, otherwise the primary. An unavailable saved screen hides the clock. Windows controls local time, date format and weekday language.
 

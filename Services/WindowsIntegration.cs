@@ -5,6 +5,21 @@ namespace DesktopClock;
 
 sealed partial class ClockApplicationContext
 {
+    [StructLayout(LayoutKind.Sequential)]
+    struct LastInputInfo
+    {
+        public uint Size, Time;
+    }
+
+    [DllImport("user32.dll")]
+    static extern bool GetLastInputInfo(ref LastInputInfo info);
+
+    static uint? LastInputTime()
+    {
+        var info = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
+        return GetLastInputInfo(ref info) ? info.Time : null;
+    }
+
     [DllImport("user32.dll")]
     static extern bool IsWindowVisible(IntPtr hwnd);
 
@@ -58,19 +73,33 @@ sealed partial class ClockForm
     static extern bool UnregisterHotKey(IntPtr hwnd, int id);
 
     public event Action? HotkeyPressed;
-    bool registered;
+    Keys registered;
+    int hotkeyId;
 
-    public bool SetHotkey(bool enabled)
+    public bool SetHotkey(bool enabled) => SetHotkey(enabled ? DashboardKey.Default : Keys.None);
+
+    public bool SetHotkey(Keys keys)
     {
-        if (registered == enabled) return true;
-        if (enabled) registered = RegisterHotKey(Handle, 1, 0x4003, (uint)Keys.K);
-        else { UnregisterHotKey(Handle, 1); registered = false; }
-        return registered == enabled;
+        if (registered == keys) return true;
+        // Reserve the replacement before releasing the working binding.
+        int next = hotkeyId == 1 ? 2 : 1;
+        if (keys != Keys.None)
+        {
+            uint mods = 0x4000u | (keys.HasFlag(Keys.Alt) ? 1u : 0u)
+                | (keys.HasFlag(Keys.Control) ? 2u : 0u) | (keys.HasFlag(Keys.Shift) ? 4u : 0u);
+            if (!DashboardKey.Valid(keys) || !RegisterHotKey(Handle, next, mods, (uint)(keys & Keys.KeyCode)))
+                return false;
+        }
+        if (registered != Keys.None) UnregisterHotKey(Handle, hotkeyId);
+        hotkeyId = next;
+        registered = keys;
+        return true;
     }
 
     protected override void WndProc(ref Message m)
     {
-        if (m.Msg == 0x0312 && m.WParam == 1) HotkeyPressed?.Invoke();
+        if (m.Msg == 0x0312 && registered != Keys.None && m.WParam == hotkeyId) HotkeyPressed?.Invoke();
+        else if (m.Msg == 0x0021 && DesktopMode) m.Result = 3; // MA_NOACTIVATE, still deliver the click
         else base.WndProc(ref m);
     }
 }

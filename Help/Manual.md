@@ -126,7 +126,7 @@ Each digit has seven bars. Unlit bars and their halo are drawn first. The lit ha
 
 ### Transitions and aging
 
-Fade in and Fade out independently control how long bars take to light and dim, from 0 to 800 milliseconds. Try 100 ms in and 220 ms out. At zero the change is immediate. Long fades can temporarily make two digits look superimposed.
+Fade in and Fade out independently control how long bars take to light and dim, from 0 to 800 milliseconds. Fading bars dim quickly, then leave a subtle afterglow until the fade-out time ends. Try 100 ms in and 220 ms out. At zero the change is immediate. Long fades can temporarily make two digits look superimposed.
 
 Random flicker occasionally dims one lit bar. Higher values increase frequency and depth. Set zero for steady light.
 

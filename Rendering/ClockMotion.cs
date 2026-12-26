@@ -24,6 +24,7 @@ readonly record struct ClockMotion(int NextDelay, float Rise, float Fall, float 
         {
             rise = Progress(s.FadeInMs);
             fall = Progress(s.FadeOutMs);
+            fall = 1 - (1 - fall) * (1 - fall);
             if (s.Flicker > 0)
             {
                 // One brief drop on a single lit bar, with a quiet interval between events.

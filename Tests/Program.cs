@@ -16,6 +16,34 @@ static partial class Tests
         if (!valid) throw new Exception(message);
     }
 
+    static void TestLedFade()
+    {
+        var s = new ClockSettings { Style = ClockStyle.SevenSegment, Size = 100,
+            FadeInMs = 400, FadeOutMs = 200, SegmentTransparency = 100 };
+        var boundary = new DateTime(2026, 12, 31, 0, 0, 2);
+        var start = ClockMotion.At(boundary, s);
+        var middle = ClockMotion.At(boundary.AddMilliseconds(100), s);
+        var tail = ClockMotion.At(boundary.AddMilliseconds(150), s);
+        var end = ClockMotion.At(boundary.AddMilliseconds(200), s);
+        Check(start.Fall == 0 && middle.Fall == .75f && tail.Fall == .9375f && end.Fall == 1,
+            "LED fade has a quick drop and a lingering tail within its configured duration");
+        Check(middle.Rise == .25f && end.Rise == .5f && end.NextDelay == 30,
+            "LED fade-in and frame scheduling remain independent");
+
+        using var bitmap = new Bitmap(476, 100);
+        using var canvas = Graphics.FromImage(bitmap);
+        using var renderer = new ClockRenderer();
+        renderer.Draw(canvas, bitmap.Size, s, boundary.AddMilliseconds(100));
+        Check(bitmap.GetPixel(464, 72).R is >= 62 and <= 65, "Fading bar at quarter power");
+        renderer.Draw(canvas, bitmap.Size, s, boundary.AddMilliseconds(150));
+        Check(bitmap.GetPixel(464, 72).R is >= 14 and <= 17, "Fading bar retains a subtle afterglow");
+        renderer.Draw(canvas, bitmap.Size, s, boundary.AddMilliseconds(200));
+        Check(bitmap.GetPixel(464, 72).R == 0, "Fading bar is off at the configured duration");
+
+        s.FadeOutMs = 0;
+        Check(ClockMotion.At(boundary, s).Fall == 1, "Zero fade-out remains immediate");
+    }
+
     [STAThread]
     static void Main(string[] args)
     {
@@ -35,6 +63,7 @@ static partial class Tests
             TestFocus();
         }
         if (args.Contains("--focus")) { TestFocus(); return; }
+        if (args.Contains("--led-fade")) { TestLedFade(); return; }
         if (args.Contains("--dashboard"))
         {
             TestDashboard(Capture);
@@ -45,6 +74,7 @@ static partial class Tests
             TestAddonZoo();
             return;
         }
+        TestLedFade();
         TestHelp(Capture);
         TestWidgets(Capture);
         TestAddonZoo();
@@ -285,7 +315,7 @@ static partial class Tests
         var digits = new Size(476, 100);
         renderer.Draw(g, digits, transition, boundary.AddMilliseconds(100));
         Check(bitmap.GetPixel(441, 6).R is >= 62 and <= 65, "New bar at quarter power");
-        Check(bitmap.GetPixel(464, 72).R is >= 126 and <= 129, "Old bar at half power");
+        Check(bitmap.GetPixel(464, 72).R is >= 62 and <= 65, "Old bar at quarter power");
         Check(ClockMotion.At(boundary.AddMilliseconds(400), transition).NextDelay == 600, "Idle after fade");
         transition.Seconds = false;
         Check(ClockMotion.At(boundary, transition).NextDelay == 58000, "Minute timer");
@@ -304,6 +334,7 @@ static partial class Tests
                 renderer.Draw(g, digits, sample, now.Date.AddMinutes(1).AddMilliseconds(i * 110));
                 canvas.DrawImage(bitmap, new Rectangle(0, i * 100, 476, 100), 0, 0, 476, 100, GraphicsUnit.Pixel);
             }
+
             frames.Save(Path.Combine(AppContext.BaseDirectory, "effects.png"), ImageFormat.Png);
         }
         var colors = new ClockSettings

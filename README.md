@@ -37,7 +37,7 @@ On first launch the clock uses the first secondary display, or the primary on a 
 | **Modern Minimal** | **Thin Minimal** |
 | ![Blue minimal clock](docs/images/modern.png) | ![Violet thin clock](docs/images/thin.png) |
 
-**LED** gives you separate rise and decay times from 0–800 ms. Try a 100 ms rise and a 220 ms decay. Inactive segments get their own tint, transparency and glow. The lit halo spills across them. Dial in random flicker, scratches on the bars and dust on the surrounding glass independently.
+**LED** gives you separate rise and decay times from 0–800 ms. Fading segments dim quickly, with a subtle afterglow. Try a 100 ms rise and a 220 ms decay. Inactive segments get their own tint, transparency and glow. The lit halo spills across them. Dial in random flicker, scratches on the bars and dust on the surrounding glass independently.
 
 **Flip** animates only digits that change. The speed slider maps 50% to 450 ms and 100% to 100 ms. Set it to zero for static cards. Card color, transparency and glow are independent of the digits.
 

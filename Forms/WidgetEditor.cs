@@ -21,7 +21,12 @@ static class Studio
     {
         var label = new Label { Text = text, Bounds = new(x,y,width,height), ForeColor = heading ? Ink : Muted,
             UseMnemonic = false, AutoEllipsis = true };
-        if (heading) label.Font = new Font("Segoe UI", 13, FontStyle.Bold);
+        if (heading)
+        {
+            var headingFont = new Font("Segoe UI", 13, FontStyle.Bold);
+            label.Font = headingFont;
+            label.Disposed += (_, _) => headingFont.Dispose();
+        }
         parent.Controls.Add(label);
         return label;
     }
@@ -29,7 +34,9 @@ static class Studio
     public static void Dialog(Form form, string title, int width, int height)
     {
         form.Text = title;
-        form.Font = new Font("Segoe UI", 9);
+        var dialogFont = new Font("Segoe UI", 9);
+        form.Font = dialogFont;
+        form.Disposed += (_, _) => dialogFont.Dispose();
         form.StartPosition = FormStartPosition.CenterParent;
         form.AutoScaleDimensions = new SizeF(96,96);
         form.AutoScaleMode = AutoScaleMode.Dpi;

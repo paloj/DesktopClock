@@ -27,6 +27,7 @@ static partial class Tests
         }
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
+        if (args.FirstOrDefault() == "--perf") { Performance.Run(args); return; }
         if (args.Contains("--interactive"))
         {
             if (MessageBox.Show("Start the Settings focus checks and the full Windows test suite?",
@@ -39,8 +40,14 @@ static partial class Tests
             TestDashboard(Capture);
             return;
         }
+        if (args.Contains("--addon-stress"))
+        {
+            TestAddonZoo();
+            return;
+        }
         TestHelp(Capture);
         TestWidgets(Capture);
+        TestAddonZoo();
         var now = new DateTime(2026, 12, 31, 23, 59, 58, 950);
         Check(ClockForm.Delay(now, true) == 50 && ClockForm.Delay(now, false) == 1050, "Rollover");
         var options = SettingsService.Parse("""{"Size":500,"Brightness":0,"Foreground":"invalid"}""");

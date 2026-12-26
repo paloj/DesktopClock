@@ -2,7 +2,10 @@ namespace DesktopClock;
 
 sealed partial class PlacementForm
 {
-    readonly Stack<ClockSettings> undo = new(), redo = new();
+    // History retains placement dictionaries, widget text and shortcut lists.
+    // Keep an editing session bounded even if the editor is left open all day.
+    internal const int HistoryLimit = 128;
+    readonly LinkedList<ClockSettings> undo = new(), redo = new();
     Button editWidget = null!, duplicateWidget = null!, undoButton = null!, redoButton = null!;
     bool restoring;
 
@@ -205,16 +208,19 @@ sealed partial class PlacementForm
     void Remember()
     {
         if (restoring) return;
-        undo.Push(Draft);
+        undo.AddLast(Draft);
+        if (undo.Count > HistoryLimit) undo.RemoveFirst();
         redo.Clear();
         SyncToolbar();
     }
 
-    void Restore(Stack<ClockSettings> from, Stack<ClockSettings> to)
+    void Restore(LinkedList<ClockSettings> from, LinkedList<ClockSettings> to)
     {
-        if (!from.TryPop(out var previous)) return;
+        if (from.Last == null) return;
+        var previous = from.Last.Value;
+        from.RemoveLast();
         string selected = Key;
-        to.Push(Draft);
+        to.AddLast(Draft);
         restoring = true;
         Draft = previous with { SnapToGrid = Draft.SnapToGrid, GridSize = Draft.GridSize };
         global.Value = Draft.GlobalScale;

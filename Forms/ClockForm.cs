@@ -4,6 +4,8 @@ sealed partial class ClockForm(Action hide) : Form
 {
     readonly System.Windows.Forms.Timer timer = new();
     readonly ClockRenderer renderer = new();
+    internal readonly ClockBand Band = new();
+    bool useBand;
     ClockSettings settings = new();
     LayeredSurface? surface;
     bool opaqueFallback;
@@ -56,6 +58,9 @@ sealed partial class ClockForm(Action hide) : Form
         pressed = null;
         Cursor = Cursors.Default;
         opaqueFallback = false;
+        useBand = settings.Enabled && display != null && ClockBand.Supports(settings);
+        DoubleBuffered = !useBand && settings.BackgroundOpacity == 100;
+        if (!useBand) Band.Dispose();
         if (!settings.Enabled || display == null)
         {
             timer.Stop();
@@ -74,6 +79,7 @@ sealed partial class ClockForm(Action hide) : Form
         Position(display.Bounds);
         if (DesktopMode) SetWindowPos(Handle, 1, 0, 0, 0, 0, 0x13); // HWND_BOTTOM, no move, size or activation
         ArrangeTiles();
+        if (useBand) Invalidate();
         animationStart = Environment.TickCount64;
         RefreshTime();
     }
@@ -124,7 +130,8 @@ sealed partial class ClockForm(Action hide) : Form
         else
         {
             ReleaseSurface();
-            Invalidate();
+            if (useBand) Invalidate(ClockBand.Bounds(ClientSize, settings));
+            else Invalidate();
         }
         timer.Interval = motion != null || tiles.Animating ? 16 : ClockMotion.At(DateTime.Now, settings).NextDelay;
         timer.Start();
@@ -142,6 +149,11 @@ sealed partial class ClockForm(Action hide) : Form
 
     protected override void OnPaint(PaintEventArgs e)
     {
+        if (useBand && ClientSize.Width > 0 && ClientSize.Height > 0)
+        {
+            Band.Paint(e.Graphics, renderer, ClientSize, settings, DateTime.Now);
+            return;
+        }
         if (surface == null)
         {
             renderer.Draw(e.Graphics, ClientSize, opaqueFallback ? settings with { BackgroundOpacity = 100 } : settings, DateTime.Now);
@@ -169,7 +181,7 @@ sealed partial class ClockForm(Action hide) : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { timer.Dispose(); surface?.Dispose(); renderer.Dispose(); tiles.Clear(); }
+        if (disposing) { timer.Dispose(); surface?.Dispose(); Band.Dispose(); renderer.Dispose(); tiles.Clear(); }
         base.Dispose(disposing);
     }
 }

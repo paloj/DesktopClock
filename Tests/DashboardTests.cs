@@ -175,6 +175,11 @@ static partial class Tests
         Check(!editor.Draft.Placements.ContainsKey(key), "Reset shortcut");
         editor.Controls.OfType<Button>().Single(b => b.Text == "Undo").PerformClick();
         Check(editor.Draft.Placements[key] == after && s.Placements.Count == 0, "Undo and independent draft");
+        var zoom = editor.Controls.OfType<NumericUpDown>().Single(n => n.AccessibleName == "Global scale");
+        var undo = editor.Controls.OfType<Button>().Single(b => b.Text == "Undo");
+        for (int i = 0; i < PlacementForm.HistoryLimit + 2; i++) zoom.Value++;
+        for (int i = 0; i < PlacementForm.HistoryLimit; i++) undo.PerformClick();
+        Check(!undo.Enabled && zoom.Value == 102, "Undo history drops only the oldest edits");
         editor.Close();
         saved.Shortcuts[0] = saved.Shortcuts[0] with { Name = "Renamed", Appearance = TileStyle.Presets["Industrial"],
             IconPath = Path.Combine(AppContext.BaseDirectory, "dashboard.png") };

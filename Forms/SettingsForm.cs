@@ -34,7 +34,7 @@ sealed partial class ClockApplicationContext
         });
     }
 
-    Form CreateSettings()
+    internal Form CreateSettings()
     {
         var form = new Form
         {

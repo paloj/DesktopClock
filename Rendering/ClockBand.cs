@@ -10,8 +10,8 @@ sealed class ClockBand : IDisposable
     Graphics? canvas;
 
     internal static bool Supports(ClockSettings s) =>
-        s.BackgroundOpacity == 100 && !s.Dashboard && !s.Date && !s.Weekday && s.Glow == 0 &&
-        s.Style is ClockStyle.ModernMinimal or ClockStyle.ThinMinimal &&
+        s.BackgroundOpacity == 100 && !s.Dashboard && !s.Date && !s.Weekday &&
+        (s.Style == ClockStyle.SevenSegment || (s.Glow == 0 && s.Style is ClockStyle.ModernMinimal or ClockStyle.ThinMinimal)) &&
         s.Placements.Count == 0 && s.Widgets.Count == 0 && s.GlobalScale <= 100;
 
     internal static Rectangle Bounds(Size size, ClockSettings s)
@@ -19,9 +19,11 @@ sealed class ClockBand : IDisposable
         float width = ClockRenderer.LogicalWidth(s);
         // Include glyph overhang, rounding and both extremes of burn-in protection.
         float scale = Math.Min(size.Width / width, size.Height / 100f) * s.Size * s.GlobalScale / 10000f;
+        // Halo tiles extend 14 units on each side, plus rounding and resampling.
+        int extra = s.Style == ClockStyle.SevenSegment ? 32 : 12;
         int pad = s.Shift ? 12 : 2;
-        int x = Math.Max(0, (int)((size.Width - (width + 12) * scale) / 2) - pad);
-        int y = Math.Max(0, (int)((size.Height - 112 * scale) / 2) - pad);
+        int x = Math.Max(0, (int)((size.Width - (width + extra) * scale) / 2) - pad);
+        int y = Math.Max(0, (int)((size.Height - (100 + extra) * scale) / 2) - pad);
         return new(x, y, size.Width - x * 2, size.Height - y * 2);
     }
 

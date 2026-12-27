@@ -1,5 +1,6 @@
 using DesktopClock;
 using System.Diagnostics;
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
@@ -19,7 +20,8 @@ static partial class Tests
     static void TestLedFade()
     {
         var s = new ClockSettings { Style = ClockStyle.SevenSegment, Size = 100,
-            FadeInMs = 400, FadeOutMs = 200, SegmentTransparency = 100 };
+            Foreground = "#FFFFFF", Brightness = 100, Glow = 0, FadeInMs = 400, FadeOutMs = 200,
+            Wear = 0, InsideWear = 0, SegmentCornerSharpness = 100, SegmentTransparency = 100 };
         var boundary = new DateTime(2026, 12, 31, 0, 0, 2);
         var start = ClockMotion.At(boundary, s);
         var middle = ClockMotion.At(boundary.AddMilliseconds(100), s);
@@ -44,6 +46,76 @@ static partial class Tests
         Check(ClockMotion.At(boundary, s).Fall == 1, "Zero fade-out remains immediate");
     }
 
+    static void TestLedCorners()
+    {
+        var defaults = SettingsService.Parse("{}");
+        Check(defaults.SegmentCornerSharpness == 19, "Current corner sharpness is the default");
+        Check(SettingsService.Parse("""{"SegmentCornerSharpness":-1}""").SegmentCornerSharpness == 0 &&
+            SettingsService.Parse("""{"SegmentCornerSharpness":101}""").SegmentCornerSharpness == 100,
+            "Corner sharpness is clamped");
+        var roundSettings = new ClockSettings { SegmentCornerSharpness = 0 };
+        Check(SettingsService.Parse(System.Text.Json.JsonSerializer.Serialize(roundSettings)).SegmentCornerSharpness == 0,
+            "Corner sharpness persists");
+
+        using var sharp = new GraphicsPath();
+        using var round = new GraphicsPath();
+        using var intermediate = new GraphicsPath();
+        SevenSegmentRenderer.AddBar(sharp, 100);
+        SevenSegmentRenderer.AddBar(round, 0);
+        SevenSegmentRenderer.AddBar(intermediate, 50);
+        Check(sharp.IsVisible(5, .1f) && !round.IsVisible(5, .1f) && !intermediate.IsVisible(5, .1f),
+            "Corner sharpness rounds the vertices");
+        foreach (var path in new[] { sharp, intermediate, round })
+            Check(path.IsVisible(20, 1) && !path.IsVisible(20, -1) &&
+                path.IsVisible(20, 9) && !path.IsVisible(20, 11),
+                "Corner sharpness preserves straight edges");
+        using var mask = SevenSegmentRenderer.WearMask("0", 0);
+        Check(!mask.IsVisible(18, 1.1f) && mask.IsVisible(33, 1.1f),
+            "Aging mask follows rounded corners and straight edges");
+
+        var settings = new ClockSettings { Style = ClockStyle.SevenSegment, Size = 100,
+            Foreground = "#FFFFFF", SegmentTransparency = 100, SegmentCornerSharpness = 100,
+            Brightness = 100, Glow = 0, SegmentBackgroundGlow = 0, FadeInMs = 0, FadeOutMs = 0,
+            Wear = 0, InsideWear = 0 };
+        using var bitmap = new Bitmap(1904, 400);
+        using var canvas = Graphics.FromImage(bitmap);
+        using var renderer = new ClockRenderer();
+        var time = new DateTime(2026, 1, 1);
+        renderer.Draw(canvas, bitmap.Size, settings, time);
+        var sharpCorner = bitmap.GetPixel(72, 4);
+        var straightEdge = bitmap.GetPixel(100, 5);
+        settings.SegmentCornerSharpness = 0;
+        renderer.Draw(canvas, bitmap.Size, settings, time);
+        Check(sharpCorner.R > bitmap.GetPixel(72, 4).R && straightEdge == bitmap.GetPixel(100, 5),
+            "Live rendering updates corners without moving straight edges");
+
+        using var context = new ClockApplicationContext(new() { Enabled = false }, _ => { });
+        using var form = context.CreateSettings();
+        form.Show();
+        var style = form.Controls.OfType<ComboBox>().Single(c => c.Items.Contains("Seven Segment LED"));
+        var effects = form.Controls.OfType<GroupBox>().Single(b => b.Text == "LED effects");
+        var slider = effects.Controls.OfType<TrackBar>().Single(t => t.AccessibleName == "Corner sharpness");
+        Check(slider.Visible && slider.Value == 19, "Corner sharpness control is visible for LED");
+        slider.Value = 25;
+        style.SelectedItem = "Retro Flip Clock";
+        Check(!slider.Visible, "Corner sharpness control is hidden for other styles");
+        style.SelectedItem = "Seven Segment LED";
+        Check(slider.Visible && slider.Value == 25, "Corner sharpness survives style changes");
+        form.Close();
+    }
+
+    static void TestSettingsDefaults()
+    {
+        var defaults = SettingsService.Parse("{}");
+        Check(defaults.Display == null, "Monitor selection is not part of the defaults");
+        Check(defaults.Style == ClockStyle.SevenSegment && defaults.Foreground == "#D90005" &&
+            defaults.Size == 64 && defaults.Brightness == 88, "Clock appearance defaults match user settings");
+        Check(defaults.Glow == 27 && defaults.FadeInMs == 39 && defaults.FadeOutMs == 255 &&
+            defaults.Wear == 34 && defaults.InsideWear == 30, "Clock effect defaults match user settings");
+        Check(defaults.SegmentBackgroundGlow == 9 && defaults.SegmentCornerSharpness == 19 &&
+            defaults.SegmentTransparency == 91, "Segment defaults match user settings");
+    }
+
     [STAThread]
     static void Main(string[] args)
     {
@@ -55,6 +127,16 @@ static partial class Tests
         }
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
+        if (args.Length == 2 && args[0] == "--hold-display")
+        {
+            var lease = ClockInstances.ClaimDisplay(args[1]);
+            if (lease == null) throw new Exception("Test display is already claimed");
+            Console.WriteLine("CLAIMED");
+            Console.Out.Flush();
+            Console.In.ReadLineAsync().Wait(TimeSpan.FromSeconds(10));
+            ClockInstances.ReleaseDisplay(lease);
+            return;
+        }
         if (args.FirstOrDefault() == "--perf") { Performance.Run(args); return; }
         if (args.Contains("--interactive"))
         {
@@ -63,7 +145,11 @@ static partial class Tests
             TestFocus();
         }
         if (args.Contains("--focus")) { TestFocus(); return; }
+        if (args.Contains("--reset-test")) { TestReset(); return; }
+        if (args.Contains("--multi-display")) { TestMultiDisplay(); return; }
         if (args.Contains("--led-fade")) { TestLedFade(); return; }
+        if (args.Contains("--led-corners")) { TestLedCorners(); return; }
+        if (args.Contains("--settings-defaults")) { TestSettingsDefaults(); return; }
         if (args.Contains("--dashboard"))
         {
             TestDashboard(Capture);
@@ -75,6 +161,10 @@ static partial class Tests
             return;
         }
         TestLedFade();
+        TestSettingsDefaults();
+        TestLedCorners();
+        TestMultiDisplay();
+        TestReset();
         TestHelp(Capture);
         TestWidgets(Capture);
         TestAddonZoo();
@@ -118,7 +208,8 @@ static partial class Tests
             Slider("Background opacity").Value = 35;
             var transparency = Slider("Number background transparency");
             var glow = Slider("Number background glow");
-            Check(!glow.Visible && Slider("Digit glow").Value == 0, "Default glow");
+            style.SelectedItem = "Modern Minimal";
+            Check(!glow.Visible && Slider("Digit glow").Value == 27, "Default glow");
             Slider("Digit glow").Value = 50;
             Check(!transparency.Visible, "Hidden for Modern Minimal");
             style.SelectedItem = "Seven Segment LED";
@@ -132,7 +223,7 @@ static partial class Tests
             var dateOptions = settings.Controls.OfType<GroupBox>().Single(b => b.Text == "Date and weekday");
             dateOptions.Controls.OfType<ComboBox>().Single().SelectedItem = "Arial";
             dateOptions.Controls.OfType<CheckBox>().Single().Checked = true;
-            Check(transparency.Visible && transparency.Value == 97, "LED default");
+            Check(transparency.Visible && transparency.Value == 91, "LED default");
             transparency.Value = 99;
             glow.Value = 25;
             style.SelectedItem = "Retro Flip Clock";
@@ -161,7 +252,8 @@ static partial class Tests
         TestDashboard(Capture);
         using var form = new ClockForm(() => {});
         var customized = new ClockSettings { Date = true, Weekday = true, Use24Hour = false, DateGlow = 50,
-            DateColor = "#33FF11", Style = ClockStyle.SevenSegment, Wear = 30, AgeDate = true };
+            DateColor = "#33FF11", Style = ClockStyle.SevenSegment, Wear = 30, AgeDate = true,
+            Size = 85, Glow = 0, SegmentBackgroundGlow = 0 };
         using (var editor = new PlacementForm(customized, new Size(1920,1080), _ => {}))
         {
             editor.Show();
@@ -278,7 +370,9 @@ static partial class Tests
         using (var frameCanvas = Graphics.FromImage(frame))
         {
             var sample = new ClockSettings { Style = ClockStyle.SevenSegment, Size = 100,
-                Date = true, Weekday = true, DateFont = "Georgia", Foreground = "#FF4218", Wear = 90 };
+            Brightness = 100, Glow = 0, FadeInMs = 0, FadeOutMs = 0,
+            SegmentBackgroundGlow = 0, SegmentCornerSharpness = 100, SegmentTransparency = 100,
+            Date = true, Weekday = true, DateFont = "Georgia", Foreground = "#FF4218", Wear = 90 };
             int Count(int x, int y, int w, int h, Func<Color, bool> condition)
             {
                 int count = 0;
@@ -310,7 +404,8 @@ static partial class Tests
             Check(Count(0, 224, 952, 50, c => c.R > 200) > 0, "Missing date font fallback");
         }
         var transition = new ClockSettings { Style = ClockStyle.SevenSegment, Size = 100,
-            FadeInMs = 400, FadeOutMs = 200, SegmentTransparency = 100 };
+            Foreground = "#FFFFFF", Brightness = 100, Glow = 0, FadeInMs = 400, FadeOutMs = 200,
+            Wear = 0, InsideWear = 0, SegmentCornerSharpness = 100, SegmentTransparency = 100 };
         var boundary = now.Date.AddSeconds(2);
         var digits = new Size(476, 100);
         renderer.Draw(g, digits, transition, boundary.AddMilliseconds(100));
@@ -339,7 +434,9 @@ static partial class Tests
         }
         var colors = new ClockSettings
         {
-            Style = ClockStyle.SevenSegment, Foreground = "#FF0000",
+            Style = ClockStyle.SevenSegment, Size = 85, Foreground = "#FF0000", Brightness = 100,
+            Glow = 0, FadeInMs = 0, FadeOutMs = 0, Wear = 0, InsideWear = 0,
+            SegmentCornerSharpness = 100,
             SegmentColor = "#0000FF", FlipCardColor = "#00FF00",
             SegmentTransparency = 50, FlipTransparency = 50,
             SegmentBackgroundGlow = 100, FlipBackgroundGlow = 100
@@ -361,7 +458,9 @@ static partial class Tests
         bitmap.Save(Path.Combine(AppContext.BaseDirectory, "led-red.png"), ImageFormat.Png);
         foreach (var style in new[] { ClockStyle.SevenSegment, ClockStyle.RetroFlip })
         {
-            var optionsUnderTest = new ClockSettings { Style = style, Size = 100 };
+            var optionsUnderTest = new ClockSettings { Style = style, Size = 100, Foreground = "#FFFFFF",
+                Brightness = 100, Glow = 0, FadeInMs = 0, FadeOutMs = 0, Wear = 0, InsideWear = 0,
+                SegmentCornerSharpness = 100, SegmentBackgroundGlow = 0 };
             foreach (int percent in new[] { 0, 50, 100 })
             {
                 if (style == ClockStyle.SevenSegment) optionsUnderTest.SegmentTransparency = percent;

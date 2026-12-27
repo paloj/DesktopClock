@@ -52,6 +52,13 @@ static class Performance
         }
     }
 
+    static ClockSettings Basic() => new()
+    {
+        Style = ClockStyle.ModernMinimal, Size = 64, GlobalScale = 100, Seconds = true,
+        Glow = 0, SegmentBackgroundGlow = 0, Wear = 0, InsideWear = 0, FadeInMs = 0, FadeOutMs = 0,
+        BackgroundOpacity = 100, Dashboard = false, Date = false, Weekday = false, Shift = false, Use24Hour = true
+    };
+
     public static void Run(string[] args)
     {
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
@@ -59,14 +66,14 @@ static class Performance
         if (mode == "verify") { VerifyBand(); return; }
         int rounds = args.Length > 2 ? int.Parse(args[2]) : 5;
         int idleMs = args.Length > 3 ? int.Parse(args[3]) : 3000;
-        var s = SettingsService.Parse("{}");
+        var s = mode is "factory" or "factory4k" ? SettingsService.Parse("{}") : Basic();
         var size = new Size(1920,1080);
         int batch = 100;
         switch (mode)
         {
-            case "basic": break;
+            case "factory": case "basic": break;
             case "minute": s.Seconds = false; break;
-            case "basic4k": size = new(3840,2160); break;
+            case "factory4k": case "basic4k": size = new(3840,2160); break;
             case "thin": s.Style = ClockStyle.ThinMinimal; break;
             case "led":
                 s.Style = ClockStyle.SevenSegment;
@@ -90,7 +97,7 @@ static class Performance
                 s.Widgets = Enumerable.Range(1, 6).Select(i => new Widget { Glow = 25, Template = "CPU 52.3" }).ToList();
                 batch = 30;
                 break;
-            case "cycle": batch = 15; break;
+            case "multi": case "cycle": batch = 15; break;
             case "editors": batch = 4; break;
             case "settings": batch = 5; break;
             case "watch": batch = 8; break;
@@ -142,7 +149,7 @@ static class Performance
         if (clock == null || !clock.Visible || clock.ClientSize != size) throw new Exception("Missing clock");
         // Windows can skip the paint of a completely occluded HWND. Force the
         // renderer to produce pixels in a buffer for these stress runs.
-        bool render = mode is "basic" or "basic4k" or "minute" or "thin" or "led" or "flip" or "widgets" or "dashboard";
+        bool render = mode is "factory" or "factory4k" or "basic" or "basic4k" or "minute" or "thin" or "led" or "flip" or "widgets" or "dashboard";
         bool compact = render && ClockBand.Supports(s);
         using var buffer = render && !compact ? new Bitmap(size.Width, size.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb) : null;
         using var canvas = buffer != null ? Graphics.FromImage(buffer) : null;
@@ -155,6 +162,7 @@ static class Performance
         using var sources = mode == "watch" ? new WidgetSources(clock, _ => {}) : null;
         var feed = Path.Combine(AppContext.BaseDirectory, $"perf-{Environment.ProcessId}.txt");
         var live = new Widget { File = feed, Kind = WidgetKind.Text, Template = "{value}" };
+        var portrait = new DisplayInfo("second", "second", new(-18000,-20000,1080,1920), false);
         void Step(int i)
         {
             switch (mode)
@@ -172,6 +180,12 @@ static class Performance
                     for (int wait = 0; wait < 100 && live.Text != i.ToString(); wait++) Pump(10);
                     if (live.Text != i.ToString()) throw new Exception("Missed widget load");
                     sources.Configure(null);
+                    break;
+                case "multi":
+                    clock.Apply(s, portrait);
+                    clock.Refresh();
+                    clock.Apply(s, null);
+                    clock.Apply(s, screen);
                     break;
                 case "cycle":
                     clock.Apply(alternate, other);
@@ -255,10 +269,15 @@ static class Performance
             using var actual = new Bitmap(size.Width, size.Height);
             using var g = Graphics.FromImage(expected);
             using var h = Graphics.FromImage(actual);
-            foreach (var s in new ClockSettings[] { new(), new() { Shift = true, Use24Hour = false, Size = 100 },
-                new() { Style = ClockStyle.ThinMinimal, Seconds = false, Background = "#19394A" },
-                new() { Size = 10, GlobalScale = 1, Seconds = false, Shift = true } })
+            var led = Basic() with { Style = ClockStyle.SevenSegment, Glow = 27, SegmentBackgroundGlow = 9,
+                Wear = 34, InsideWear = 30, FadeInMs = 39, FadeOutMs = 255 };
+            foreach (var s in new ClockSettings[] {
+                led, led with { Shift = true, Size = 100, Glow = 100, SegmentBackgroundGlow = 100, Seconds = false },
+                Basic(), Basic() with { Shift = true, Use24Hour = false, Size = 100 },
+                Basic() with { Style = ClockStyle.ThinMinimal, Seconds = false, Background = "#19394A" },
+                Basic() with { Size = 10, GlobalScale = 1, Seconds = false, Shift = true } })
             {
+                if (!ClockBand.Supports(s)) throw new Exception("Invalid compact fixture");
                 var time = new DateTime(2026,1,1,23,59,48);
                 full.Draw(g, size, s, time);
                 band.Paint(h, compact, size, s, time);
@@ -268,16 +287,31 @@ static class Performance
                 var rect = new Rectangle(Point.Empty, size);
                 var a = expected.LockBits(rect, System.Drawing.Imaging.ImageLockMode.ReadOnly, expected.PixelFormat);
                 var b = actual.LockBits(rect, System.Drawing.Imaging.ImageLockMode.ReadOnly, actual.PixelFormat);
+                var bounds = ClockBand.Bounds(size, s);
+                int differences = 0, max = 0;
                 try
                 {
                     for (int y = 0; y < size.Height; y++)
                     {
                         Marshal.Copy(a.Scan0 + y * a.Stride, row, 0, size.Width);
                         Marshal.Copy(b.Scan0 + y * b.Stride, other, 0, size.Width);
-                        if (!row.AsSpan().SequenceEqual(other)) throw new Exception($"Mismatch at {size} {s.Style} y={y}, shift={s.Shift}, zoom={s.GlobalScale}");
+                        if (row.AsSpan().SequenceEqual(other)) continue;
+                        for (int x = 0; x < row.Length; x++)
+                        {
+                            if (row[x] == other[x]) continue;
+                            if (!bounds.Contains(x, y)) throw new Exception($"Clipping {s.Style} at {size} ({x},{y})");
+                            differences++;
+                            for (int bit = 0; bit < 32; bit += 8)
+                                max = Math.Max(max, Math.Abs(((row[x] >> bit) & 255) - ((other[x] >> bit) & 255)));
+                        }
                     }
                 }
                 finally { expected.UnlockBits(a); actual.UnlockBits(b); }
+                // GDI+ rounds fractional paths differently after translation. Limit both
+                // the affected area and the largest per-channel change.
+                int tolerance = s.Style switch { ClockStyle.ThinMinimal => 12, ClockStyle.SevenSegment => 3, _ => 0 };
+                int divisor = s.Style == ClockStyle.SevenSegment ? 2000 : 100000;
+                if (max > tolerance || differences > size.Width * size.Height / divisor) throw new Exception($"{size} {s.Style} diff={differences} max={max}");
             }
         }
         Console.WriteLine("Passed compact clock pixel comparisons");

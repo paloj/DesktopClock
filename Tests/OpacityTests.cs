@@ -7,7 +7,9 @@ static partial class Tests
     static void TestOpacity(ClockForm form)
     {
         var s = new ClockSettings { Background = "#804020", Style = ClockStyle.SevenSegment,
-            Size = 100, SegmentTransparency = 100, Foreground = "#FFFFFF" };
+            Size = 100, Brightness = 100, Glow = 0, SegmentBackgroundGlow = 0,
+            FadeInMs = 0, FadeOutMs = 0, Wear = 0, InsideWear = 0, SegmentCornerSharpness = 100,
+            SegmentTransparency = 100, Foreground = "#FFFFFF" };
         var size = new Size(476, 100);
         using var bitmap = new Bitmap(476, 100, PixelFormat.Format32bppPArgb);
         using var canvas = Graphics.FromImage(bitmap);

@@ -1,8 +1,8 @@
 # Windows x64, PowerShell 7. Each measurement gets a new process and in-memory settings.
 [CmdletBinding()]
 param(
-    [string[]]$Scenarios = @('basic','basic4k','minute','thin','led','flip','alpha4k',
-        'dashboard','summon','animation','widgets','watch','cycle','editors','settings','hidden'),
+    [string[]]$Scenarios = @('basic','basic4k','minute','factory','factory4k','thin','led','flip','alpha4k',
+        'dashboard','summon','animation','widgets','watch','cycle','multi','editors','settings','hidden'),
     [ValidateRange(4,10000)][int]$Rounds = 8,
     [ValidateRange(0,86400)][int]$IdleSeconds = 0,
     [switch]$Natural,
@@ -11,7 +11,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $dotnet = Join-Path $root '.tools/dotnet.exe'
-if (!(Test-Path $dotnet)) { $dotnet = (Get-Command dotnet.exe).Source }
+if (!(Test-Path $dotnet)) { throw "Missing repository SDK" }
 $artifacts = Join-Path $root '.tools/measure'
 $output = Join-Path $artifacts (Get-Date -Format 'yyyyMMdd-HHmmss-fff')
 New-Item -ItemType Directory -Path $output -Force | Out-Null
@@ -58,8 +58,13 @@ $summary = foreach ($mode in $Scenarios) {
         UserDelta = [int]$last.user - $mid.user
         IdleMachineCpuPct = $cpu
     }
-    if ($mode -in 'basic','basic4k','minute' -and [long]$last.working -ge 100000000) {
-        $failures += "$mode reached the 100 MB basic budget"
+    $limit = switch ($mode) {
+        { $_ -in 'basic','basic4k','minute','thin','factory','factory4k' } { 100; break }
+        'alpha4k' { 180 }
+        default { 140 }
+    }
+    if ([long]$last.peak -ge $limit * 1e6) {
+        $failures += "$mode reached the $limit MB peak working set budget"
     }
     if ($result.GdiDelta -gt 4 -or $result.UserDelta -gt 4 -or $result.HandleDelta -gt 12 -or
         (!$Natural -and $result.ManagedDeltaKB -gt 512) -or $result.PrivateDeltaMB -gt 8) {

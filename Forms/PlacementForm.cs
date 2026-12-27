@@ -4,12 +4,12 @@ sealed partial class ClockApplicationContext
 {
     void OpenPlacement(Form? owner)
     {
-        var display = DisplayService.Resolve(screens, settings);
+        var display = ResolveDisplay(settings);
         using var editor = new PlacementForm(settings, display?.Bounds.Size ?? new Size(1920, 1080),
             draft =>
             {
                 sources.Configure(draft.Widgets);
-                clock.Apply(draft, DisplayService.Resolve(screens, draft));
+                clock.Apply(draft, ResolveDisplay(draft));
             }, clock.DeviceDpi, display == null ? 0 : Math.Max(0, display.Bounds.Bottom - Screen.FromRectangle(display.Bounds).WorkingArea.Bottom));
         sources.Configure(settings.Widgets);
         DataChanged += editor.RefreshData;

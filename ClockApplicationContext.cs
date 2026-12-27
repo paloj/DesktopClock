@@ -1,4 +1,7 @@
 using Microsoft.Win32;
+using System.Diagnostics;
+using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 
 namespace DesktopClock;
 
@@ -13,16 +16,26 @@ sealed partial class ClockApplicationContext : ApplicationContext
     readonly NotifyIcon tray = new();
     readonly System.Windows.Forms.Timer save = new() { Interval = 400 };
     readonly System.Windows.Forms.Timer reconnect = new() { Interval = 700 };
+    readonly System.Windows.Forms.Timer instances = new() { Interval = 2000 };
     DisplayInfo[] screens = [];
+    readonly string? instanceId;
+    Mutex? displayLease;
+    string? leasedDisplay;
+    string? iconState;
+    readonly Dictionary<string, Icon> icons = new();
     static readonly string[] Styles = ["Modern Minimal", "Seven Segment LED", "Retro Flip Clock", "Thin Minimal"];
     static readonly string[] Colors = ["White", "Green", "Red", "Amber", "Blue", "Cyan"];
     static readonly string[] Values = ["#FFFFFF", "#00FF66", "#FF3636", "#FFB000", "#388BFF", "#00FFFF"];
 
-    public ClockApplicationContext() : this(SettingsService.Load(), SettingsService.Save) { }
+    public ClockApplicationContext() : this(ClockInstances.Default) { }
+
+    public ClockApplicationContext(string id) : this(SettingsService.Load(id), s => SettingsService.Save(s, id),
+        instanceId: id) { }
 
     internal ClockApplicationContext(ClockSettings initial, Action<ClockSettings> persist,
-        Func<DisplayInfo[]>? readDisplays = null, Action<string>? launchTarget = null)
+        Func<DisplayInfo[]>? readDisplays = null, Action<string>? launchTarget = null, string? instanceId = null)
     {
+        this.instanceId = instanceId;
         this.readDisplays = readDisplays ?? DisplayService.Read;
         this.launchTarget = launchTarget ?? OpenTarget;
         settings = initial;
@@ -37,7 +50,8 @@ sealed partial class ClockApplicationContext : ApplicationContext
             if (changed && clock.Visible) clock.RefreshTime();
             DataChanged?.Invoke();
         });
-        tray.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
+        tray.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? (Icon)SystemIcons.Application.Clone();
+        icons[""] = tray.Icon;
         tray.Text = "Desktop Clock";
         tray.ContextMenuStrip = TrayMenu;
         tray.DoubleClick += (_, _) => Toggle();
@@ -52,13 +66,19 @@ sealed partial class ClockApplicationContext : ApplicationContext
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKey);
-            settings.Startup = key?.GetValue("DesktopClock") is string;
+            settings.Startup = key?.GetValue(ClockInstances.StartupName(instanceId ?? ClockInstances.Default)) is string;
         }
         catch (Exception e) when (e is UnauthorizedAccessException or IOException or System.Security.SecurityException)
         {
             Warn("Could not read Windows startup settings.");
         }
         Detect();
+        if (instanceId != null)
+        {
+            instances.Tick += (_, _) => RefreshInstances();
+            instances.Start();
+            RefreshInstances();
+        }
         if (settings.Dashboard)
         {
             if (!clock.SetHotkey(settings.SummonKey)) Warn("Summon key unavailable. Choose another key in Dashboard settings.");
@@ -92,22 +112,134 @@ sealed partial class ClockApplicationContext : ApplicationContext
     });
 
     readonly Func<DisplayInfo[]> readDisplays;
-    void Detect()
+    internal void Detect()
     {
         Dismiss(false);
         screens = readDisplays();
         var previous = settings.Display;
+        DisplayService.Resolve(screens, settings);
+        if (instanceId != null && settings.Display != null && !HasDisplay(settings.Display) && !Claim(settings.Display))
+            Warn("This clock's display is already used by another Desktop Clock. Select an unused display.");
         Apply();
         if (previous != settings.Display) ScheduleSave();
     }
 
     void Apply()
     {
-        var display = DisplayService.Resolve(screens, settings);
+        var display = ResolveDisplay(settings);
         clock.Apply(settings, display, clock.Summoned);
         sources.Configure(clock.Visible || dialog != null || managing ? settings.Widgets : null);
-        tray.Text = display == null ? "Desktop Clock · Display unavailable" : "Desktop Clock";
+        tray.Text = display == null ? "Desktop Clock · Display unavailable or in use" :
+            $"Desktop Clock · {display.Name}"[..Math.Min(63, $"Desktop Clock · {display.Name}".Length)];
         UpdateSettings();
+    }
+
+    bool HasDisplay(string id) => string.Equals(leasedDisplay, id, StringComparison.OrdinalIgnoreCase);
+
+    internal DisplayInfo? ResolveDisplay(ClockSettings options)
+    {
+        var display = DisplayService.Resolve(screens, options);
+        return instanceId != null && display != null && !HasDisplay(display.Id) ? null : display;
+    }
+
+    bool Claim(string id)
+    {
+        if (HasDisplay(id)) return true;
+        var next = ClockInstances.ClaimDisplay(id);
+        if (next == null) return false;
+        ClockInstances.ReleaseDisplay(displayLease);
+        displayLease = next;
+        leasedDisplay = id;
+        return true;
+    }
+
+    bool Available(string id)
+    {
+        if (instanceId == null || HasDisplay(id)) return true;
+        var probe = ClockInstances.ClaimDisplay(id);
+        if (probe == null) return false;
+        ClockInstances.ReleaseDisplay(probe);
+        return true;
+    }
+
+    void SelectDisplay(DisplayInfo display)
+    {
+        if (instanceId != null && !Claim(display.Id))
+        {
+            Warn("That display already has a Desktop Clock. Choose another display.");
+            UpdateSettings();
+            return;
+        }
+        Change(s => s.Display = display.Id);
+        RefreshInstances();
+    }
+
+    void RefreshInstances()
+    {
+        if (instanceId == null) return;
+        if (settings.Display != null && !HasDisplay(settings.Display) && Claim(settings.Display)) Apply();
+        try
+        {
+            int count = SettingsService.Profiles().Count(id => id == instanceId || ClockInstances.Running(id));
+            var display = screens.FirstOrDefault(d => string.Equals(d.Id, settings.Display, StringComparison.OrdinalIgnoreCase));
+            string label = display?.Name.Split(' ')[0] ?? "?";
+            string number = new(label.Reverse().TakeWhile(char.IsDigit).Reverse().ToArray());
+            string state = count > 1 ? number.Length == 0 ? "?" : number : "";
+            if (state == iconState) return;
+            iconState = state;
+            if (!icons.TryGetValue(state, out var next))
+                icons[state] = next = NumberedIcon(icons[""], state);
+            tray.Icon = next;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Warn("Could not read clock instances. " + e.Message);
+        }
+    }
+
+    [DllImport("user32.dll")]
+    static extern bool DestroyIcon(nint icon);
+
+    static Icon NumberedIcon(Icon source, string number)
+    {
+        using var bitmap = new Bitmap(32, 32);
+        using (var graphics = Graphics.FromImage(bitmap))
+        {
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            graphics.DrawIcon(source, new Rectangle(0, 0, 32, 32));
+            graphics.FillEllipse(Brushes.DodgerBlue, 12, 12, 20, 20);
+            using var font = new Font(SystemFonts.DefaultFont.FontFamily, number.Length > 1 ? 9 : 12, FontStyle.Bold, GraphicsUnit.Pixel);
+            using var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            graphics.DrawString(number, font, Brushes.White, new RectangleF(12, 12, 20, 20), format);
+        }
+        nint handle = bitmap.GetHicon();
+        try { using var icon = Icon.FromHandle(handle); return (Icon)icon.Clone(); }
+        finally { DestroyIcon(handle); }
+    }
+
+    void OpenClockOn(DisplayInfo display)
+    {
+        if (HasDisplay(display.Id) || !Available(display.Id))
+        {
+            Warn("That display already has a Desktop Clock.");
+            return;
+        }
+        try
+        {
+            string? existing = SettingsService.Profiles().FirstOrDefault(id =>
+                id != instanceId && !ClockInstances.Running(id) &&
+                string.Equals(SettingsService.Load(id).Display, display.Id, StringComparison.OrdinalIgnoreCase));
+            string id = existing ?? Guid.NewGuid().ToString("N");
+            if (existing == null) SettingsService.Save(new ClockSettings { Display = display.Id }, id);
+            var start = new ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = false };
+            start.ArgumentList.Add("--instance");
+            start.ArgumentList.Add(id);
+            using var process = Process.Start(start) ?? throw new InvalidOperationException("The new clock did not start.");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Warn("Could not open a clock on that display. " + e.Message);
+        }
     }
 
     void Change(Action<ClockSettings> change)
@@ -165,9 +297,25 @@ sealed partial class ClockApplicationContext : ApplicationContext
         if (!clock.Summoned) Add(items, "Show clock", Toggle, settings.Enabled);
         var displays = Add(items, "Select display").DropDownItems;
         foreach (var d in screens)
-            Add(displays, d.Name, () => Change(s => s.Display = d.Id), settings.Display == d.Id);
+        {
+            var item = Add(displays, d.Name, () => SelectDisplay(d), settings.Display == d.Id);
+            item.Enabled = Available(d.Id);
+        }
         if (!screens.Any(d => d.Id == settings.Display))
             Add(displays, "Selected display unavailable").Enabled = false;
+        if (instanceId != null)
+        {
+            var addClock = Add(items, "Add clock on display").DropDownItems;
+            foreach (var d in screens)
+            {
+                var item = Add(addClock, d.Name, () => OpenClockOn(d));
+                item.Enabled = !HasDisplay(d.Id) && Available(d.Id);
+            }
+            Add(items, "Identify displays", () => Post(() =>
+            {
+                foreach (var display in screens) new IdentifyDisplay(display).Show();
+            }));
+        }
         var styles = Add(items, "Clock style").DropDownItems;
         foreach (var style in Enum.GetValues<ClockStyle>())
             Add(styles, Styles[(int)style], () => Change(s => s.Style = style), settings.Style == style);
@@ -185,7 +333,10 @@ sealed partial class ClockApplicationContext : ApplicationContext
         Add(items, "Show seconds", () => Change(s => s.Seconds = !s.Seconds), settings.Seconds);
         Add(items, "Show date", () => Change(s => s.Date = !s.Date), settings.Date);
         if (!settings.Dashboard)
+        {
             Add(items, "Always on top", () => Change(s => s.TopMost = !s.TopMost), settings.TopMost);
+            Add(items, "Visibility hotkey…", () => Edit(ChooseVisibilityKey));
+        }
         items.Add(new ToolStripSeparator());
         // Let the tray menu finish closing before the dialog takes focus.
         Add(items, "Settings…", RequestSettings);
@@ -225,15 +376,17 @@ sealed partial class ClockApplicationContext : ApplicationContext
             if (save.Enabled) Save();
             save.Dispose();
             reconnect.Dispose();
+            instances.Dispose();
             sources.Dispose();
             dialog?.Close();
             tray.Visible = false;
-            tray.Icon?.Dispose();
             tray.Dispose();
+            foreach (var icon in icons.Values) icon.Dispose();
             TrayMenu.Dispose();
             DashboardMenu.Dispose();
             clock.SetHotkey(false);
             clock.Dispose();
+            ClockInstances.ReleaseDisplay(displayLease);
         }
         base.Dispose(disposing);
     }

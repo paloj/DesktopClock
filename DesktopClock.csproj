@@ -11,6 +11,7 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);.tools/**;publish/**;Tests/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
+    <None Update="reset.cmd" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Help/*.md" />
     <InternalsVisibleTo Include="ClockTests" />
   </ItemGroup>

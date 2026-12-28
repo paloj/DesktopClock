@@ -43,6 +43,7 @@ sealed partial class ClockApplicationContext : ApplicationContext
         clock = new(HideOrDismiss);
         clock.Initialize();
         clock.TileClick += TileClick;
+        clock.TaskActivated += () => FinishDismiss(false);
         clock.MenuRequested += ShowDashboardMenu;
         clock.TransparencyFailed += Warn;
         sources = new(clock, changed =>
@@ -293,6 +294,7 @@ sealed partial class ClockApplicationContext : ApplicationContext
             Add(items, "+ Add shortcut…", () => Edit(() => EditShortcut(-1)));
             Add(items, clock.Summoned ? "Dismiss dashboard" : "Summon dashboard", () => Post(ToggleSummon));
         }
+        Add(items, "Task panels…", () => Edit(() => OpenTasks(null)));
         Add(items, "Dashboard…", () => Edit(OpenDashboard));
         if (!clock.Summoned) Add(items, "Show clock", Toggle, settings.Enabled);
         var displays = Add(items, "Select display").DropDownItems;

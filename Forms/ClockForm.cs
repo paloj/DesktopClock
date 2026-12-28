@@ -58,6 +58,7 @@ sealed partial class ClockForm(Action hide) : Form
         pressed = null;
         Cursor = Cursors.Default;
         opaqueFallback = false;
+        ConfigureTasks(display);
         useBand = settings.Enabled && display != null && ClockBand.Supports(settings);
         DoubleBuffered = !useBand && settings.BackgroundOpacity == 100;
         if (!useBand) Band.Dispose();
@@ -181,7 +182,7 @@ sealed partial class ClockForm(Action hide) : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { timer.Dispose(); surface?.Dispose(); Band.Dispose(); renderer.Dispose(); tiles.Clear(); }
+        if (disposing) { DisposeTasks(); timer.Dispose(); surface?.Dispose(); Band.Dispose(); renderer.Dispose(); tiles.Clear(); }
         base.Dispose(disposing);
     }
 }

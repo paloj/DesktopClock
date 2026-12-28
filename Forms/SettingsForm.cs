@@ -42,7 +42,7 @@ sealed partial class ClockApplicationContext
             StartPosition = FormStartPosition.CenterScreen,
             AutoScaleMode = AutoScaleMode.Dpi, AutoScaleDimensions = new SizeF(96,96),
             FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false,
-            ClientSize = new Size(460, 684), AutoScroll = true
+            ClientSize = new Size(460, 720), AutoScroll = true
         };
         bool updating = false;
         var preview = new Preview { Bounds = new(16, 16, 428, 144) };
@@ -178,14 +178,15 @@ sealed partial class ClockApplicationContext
         {
             if (settings.Startup) SetStartup(false);
             clock.SetHotkey(false);
-            settings = new() { Display = settings.Display, Startup = settings.Startup, Widgets = settings.Widgets, Shortcuts = settings.Shortcuts,
-                Placements = settings.Placements.Where(p => p.Key.StartsWith("widget:") || p.Key.StartsWith("tile:")).ToDictionary() };
+            settings = new() { Display = settings.Display, Startup = settings.Startup, TaskPanels = settings.TaskPanels, Widgets = settings.Widgets, Shortcuts = settings.Shortcuts,
+                Placements = settings.Placements.Where(p => p.Key.StartsWith("widget:") || p.Key.StartsWith("tile:") || p.Key.StartsWith("tasks:")).ToDictionary() };
             Apply();
             ScheduleSave();
         }, 124);
         ButtonAt("Dashboard…", 146, 635, OpenDashboard, 118);
         ClockHelp.Attach(form, "Clock settings", 270, 635);
-        ButtonAt("Done", 358, 635, form.Close, 86);
+        ButtonAt("Tasks…", 354, 635, () => OpenTasks(form), 90);
+        ButtonAt("Done", 16, 674, form.Close, 428);
         var effects = new GroupBox { Bounds = new(460, 16, 252, 350) };
         form.Controls.Add(effects);
         ClockHelp.Section(effects, () => settings.Style == ClockStyle.SevenSegment ? "Seven Segment LED" : "Retro Flip Clock");

@@ -60,7 +60,8 @@ sealed partial class PlacementForm
             var key = (string)parts.Items[e.Index]!;
             var widget = Draft.Widgets.FirstOrDefault(w => w.Key == key);
             var tile = Draft.Shortcuts.FirstOrDefault(t => t.Key == key);
-            string title = key == ShortcutTile.AddKey ? "＋  Add shortcut" : tile != null ? "▣  " + tile.Name :
+            var task = Draft.TaskPanels.FirstOrDefault(p => p.Key == key);
+            string title = task != null ? "▤  " + task.Title : key == ShortcutTile.AddKey ? "＋  Add shortcut" : tile != null ? "▣  " + tile.Name :
                 widget == null ? key : "◆  " + widget.Name;
             bool selected = e.State.HasFlag(DrawItemState.Selected);
             using var brush = new SolidBrush(selected ? Studio.Accent : Color.White);
@@ -168,6 +169,7 @@ sealed partial class PlacementForm
         foreach (string part in Placement.Names)
             if (renderer.Defaults.ContainsKey(part)) parts.Items.Add(part);
         foreach (var w in Draft.Widgets.Where(w => w.Enabled)) parts.Items.Add(w.Key);
+        foreach (var p in Draft.TaskPanels.Where(p => p.Enabled)) parts.Items.Add(p.Key);
         if (Draft.Dashboard)
         {
             foreach (var tile in Draft.Shortcuts) parts.Items.Add(tile.Key);

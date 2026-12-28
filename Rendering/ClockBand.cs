@@ -12,7 +12,7 @@ sealed class ClockBand : IDisposable
     internal static bool Supports(ClockSettings s) =>
         s.BackgroundOpacity == 100 && !s.Dashboard && !s.Date && !s.Weekday &&
         (s.Style == ClockStyle.SevenSegment || (s.Glow == 0 && s.Style is ClockStyle.ModernMinimal or ClockStyle.ThinMinimal)) &&
-        s.Placements.Count == 0 && s.Widgets.Count == 0 && s.GlobalScale <= 100;
+        s.Placements.Count == 0 && s.Widgets.Count == 0 && !s.TaskPanels.Any(p => p.Enabled) && s.GlobalScale <= 100;
 
     internal static Rectangle Bounds(Size size, ClockSettings s)
     {

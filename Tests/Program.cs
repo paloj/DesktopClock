@@ -144,6 +144,8 @@ static partial class Tests
                 "Desktop Clock focus tests", MessageBoxButtons.OKCancel) != DialogResult.OK) return;
             TestFocus();
         }
+        if (args.Contains("--task-fixture")) { TaskFixture(); return; }
+        if (args.Contains("--tasks")) { TestTasks(); return; }
         if (args.Contains("--focus")) { TestFocus(); return; }
         if (args.Contains("--reset-test")) { TestReset(); return; }
         if (args.Contains("--multi-display")) { TestMultiDisplay(); return; }

@@ -36,6 +36,8 @@ sealed class HelpDiagram : Control
         }
         if (Topic.Assistant)
             Flow("1   Copy AI guide", "Reference + examples", "2   Describe your goal", "Include a small sample", "3   Review & test", "Keep a backup");
+        else if (Topic.Title == "Task panels")
+            Flow("Tasks → Add", "Choose a layout", "Filter", "Apps and monitors", "Layout editor", "Drag and resize");
         else if (Topic.Chapter == "Layout editor")
         {
             g.FillRectangle(dark, 0, 0, 338, 106);

@@ -97,6 +97,7 @@ static class Performance
                 s.Widgets = Enumerable.Range(1, 6).Select(i => new Widget { Glow = 25, Template = "CPU 52.3" }).ToList();
                 batch = 30;
                 break;
+            case "tasks": s.TaskPanels = [new(),new() { Layout = TaskLayout.Grid }]; batch = 5; break;
             case "multi": case "cycle": batch = 15; break;
             case "editors": batch = 4; break;
             case "settings": batch = 5; break;
@@ -180,6 +181,10 @@ static class Performance
                     for (int wait = 0; wait < 100 && live.Text != i.ToString(); wait++) Pump(10);
                     if (live.Text != i.ToString()) throw new Exception("Missed widget load");
                     sources.Configure(null);
+                    break;
+                case "tasks":
+                    clock.Apply(s,null);
+                    clock.Apply(s,screen);
                     break;
                 case "multi":
                     clock.Apply(s, portrait);

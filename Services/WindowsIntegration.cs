@@ -136,7 +136,7 @@ sealed partial class ClockForm
     protected override void WndProc(ref Message m)
     {
         if (m.Msg == 0x0312 && registered != Keys.None && m.WParam == hotkeyId) HotkeyPressed?.Invoke();
-        else if (m.Msg == 0x0021 && DesktopMode) m.Result = 3; // MA_NOACTIVATE, still deliver the click
+        else if (m.Msg == 0x0021 && (DesktopMode || TaskAt(PointToClient(Cursor.Position)) != null)) m.Result = 3; // MA_NOACTIVATE, still deliver the click
         else base.WndProc(ref m);
     }
 }

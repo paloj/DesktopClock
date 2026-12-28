@@ -15,6 +15,7 @@ sealed class ClockRenderer : IDisposable
     internal Brush Ink => ink;
     internal Brush Dim => dim;
     internal Brush Paper => paper;
+    internal TaskView? Tasks;
     internal readonly GlowCache Glow = new();
     internal ClockMotion Motion { get; private set; }
     internal char Previous { get; private set; }
@@ -308,6 +309,7 @@ sealed class ClockRenderer : IDisposable
             g.Restore(saved);
         }
         g.Restore(state);
+        if (s.TaskPanels.Count > 0) (Tasks ??= new()).Draw(g,this,s,preview);
     }
 
     public void Dispose()

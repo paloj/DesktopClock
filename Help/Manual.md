@@ -453,3 +453,19 @@ Hover over the preview and press to try the middle tile. Glow strength is always
 Automatic row controls width, height, spacing and bottom margin at 100% Windows scaling. The row shrinks to fit the screen. Custom layout boxes take precedence over these sizes.
 
 Summon controls how quickly tiles fade in, how the background darkens and how everything returns. Zoom starts tiles smaller. Delay per tile staggers their entrance. Try 35 ms with Smooth easing. Replay animation shows an entrance, a pause and a dismissal. Disable Animate summon and dismissal for instant switching. Hover settings remain independent.
+
+# Running windows
+
+## Task panels
+
+Open Settings → Tasks or choose Task panels in the tray menu. Press + Add, select a layout and Save. Dashboard can stay off. Panels follow the clock's visibility. A hidden clock stops tracking until it appears again. The Layout editor uses sample windows so your real window titles stay out of the preview.
+
+Each panel has its own filters. For a development list, set Include to Code,WindowsTerminal and GroupByApplication to True. Make a second panel with those same names in Exclude for everything else. Names match the process name exactly, ignoring case and an optional .exe. Exclude wins. Windows hosted by the same process can share a group. ShowCount counts windows. Activation order starts with the Windows stacking order and promotes newly active apps.
+
+Choose All, ThisClock or Selected under Monitors. With Selected, type display numbers such as 1,2 in Displays. The manager lists available Windows numbers. CurrentDesktopOnly starts enabled. If Windows cannot report virtual desktops, results depend on which windows the shell exposes. IncludeMinimized controls minimized windows.
+
+List shows icons and titles, Text hides icons, Grid uses columns and both dock layouts show only icons. Rows and Columns are upper limits. Use the footer arrows for more pages. Resize the panel in Layout editor if rows are cramped. Padding controls outer spacing, Gap separates entries, and Alignment positions text. Use #RRGGBB for colors. Opacity affects the panel background. Glow adds a halo to text. BorderWidth zero hides the outline. Clear Title and disable ShowCount for a bare dock.
+
+Hover for titles. Click to activate or restore. A group opens a window picker. Choosing a window dismisses a summoned dashboard. Right-click a window for activation, minimize or close. MiddleClickClose and ClickActiveToMinimize are optional and start off. Close asks the app to close normally. Unsaved work may trigger prompts. Windows can prevent focus changes and commands to elevated apps. An always-on-top clock can cover the activated window.
+
+To pause a panel, turn Enabled off. Remove and Save deletes the panel and its placement. Cancel discards changes. Window titles can contain sensitive information. Disable panels before sharing a screen if needed.

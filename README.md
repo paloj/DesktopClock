@@ -10,7 +10,11 @@ Give a spare monitor a seven-segment display, pipe your own telemetry into it, a
 
 [Build and run](#build-and-run) · [Live data](#live-data) · [Layout editor](#layout-editor) · [Dashboard](#dashboard) · [Source map](#source-map) · [Manual](Help/Manual.md)
 
-> **Branch guide** — This README covers `feature/dashboard`. The [v1.0.0 snapshot](https://github.com/paloj/DesktopClock/tree/v1.0.0) includes the clock, widgets and layout editor. Build this branch for shortcut tiles, summon mode and the tile designer.
+## Native task panels
+
+Open **Settings → Tasks… → + Add** to show running windows on the clock, with or without Dashboard. Give each panel a title, choose a list, grid, dock or text layout, then drag and resize it in **Layout editor**. Try one panel filtered to `devenv,Code,WindowsTerminal` and another that excludes those processes.
+
+Click a window to restore it, right-click for window commands, or select a grouped application to choose a window. Window tracking runs only while an enabled panel is displayed. See the [panel guide](Help/Manual.md#task-panels).
 
 ## Build and run
 

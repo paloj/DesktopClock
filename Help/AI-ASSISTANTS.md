@@ -265,3 +265,12 @@ For a widget, use widget: followed by the lowercase GUID without hyphens. The ex
 The automatic first hour digit begins at (0,0). A digit is 70 × 100 and a separator 28 × 100. The base 24-hour row is 476 units wide with seconds and 308 without. AM/PM adds 55 units. These are logical coordinates, not screen pixels. Element Scale is centered on its box. GlobalScale applies to the whole layout. Large scales may crop elements.
 
 Remove only the target key to restore automatic placement. Do not rename keys when changing a widget's Name. Widgets draw above the clock in list order, last on top. Verify the result in Layout editor and preserve unrelated placements.
+
+# Window lists
+
+## Configuring native task panels
+
+TaskPanels is an array independent of Dashboard. Example fragment for one entry
+{"Title":"Dev","Layout":"List","Include":"Code,WindowsTerminal","GroupByApplication":true,"Monitors":"ThisClock","CurrentDesktopOnly":true}
+
+Layout accepts List, Grid, HorizontalDock, VerticalDock or Text. Sort accepts Activation, Title or Application. Selected monitors use Monitors set to Selected and Displays set to a comma-separated string. Keep existing Id GUIDs. Placement keys are tasks: followed by the lowercase GUID without hyphens. Let the app assign new IDs and place panels in Layout editor. Keep MiddleClickClose off unless requested. Never write window handles, icons or captured titles into settings.

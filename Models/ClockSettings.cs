@@ -32,6 +32,7 @@ sealed record ClockSettings
     public bool SnapToGrid { get; set; }
     public int GridSize { get; set; } = 10;
     public Dictionary<string, Placement> Placements { get; set; } = new();
+    public List<TaskPanel> TaskPanels { get; set; } = [];
     public List<Widget> Widgets { get; set; } = [];
     public bool AgeDate { get; set; }
     public int FlipSpeed { get; set; }
@@ -111,7 +112,9 @@ static class SettingsService
             .Where(t => !string.IsNullOrWhiteSpace(t.Name) && ShortcutTile.Valid(t.Target))
             .Select(t => t with { Id = t.Id != Guid.Empty && ids.Add(t.Id) ? t.Id : Guid.NewGuid(),
                 Appearance = t.Appearance?.Normalize() }).ToList();
-        var keys = Placement.Names.Concat(s.Widgets.Select(w => w.Key))
+        s.TaskPanels = (s.TaskPanels ?? []).OfType<TaskPanel>().DistinctBy(p => p.Id).ToList();
+        foreach (var panel in s.TaskPanels) panel.Normalize();
+        var keys = Placement.Names.Concat(s.TaskPanels.Select(p => p.Key)).Concat(s.Widgets.Select(w => w.Key))
             .Concat(s.Shortcuts.Select(t => t.Key)).Append(ShortcutTile.AddKey).ToHashSet();
         s.Placements = (s.Placements ?? new()).Where(pair => keys.Contains(pair.Key)
             && pair.Value is { Valid: true }).ToDictionary();

@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [string[]]$Scenarios = @('basic','basic4k','minute','factory','factory4k','thin','led','flip','alpha4k',
-        'dashboard','summon','animation','widgets','watch','cycle','multi','editors','settings','hidden'),
+        'dashboard','summon','animation','widgets','watch','cycle','tasks','multi','editors','settings','hidden'),
     [ValidateRange(4,10000)][int]$Rounds = 8,
     [ValidateRange(0,86400)][int]$IdleSeconds = 0,
     [switch]$Natural,

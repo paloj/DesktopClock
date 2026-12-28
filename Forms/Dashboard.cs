@@ -18,7 +18,7 @@ sealed partial class ClockForm
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        if (!settings.Dashboard) return;
+        if (HoverTask(e.Location) || !settings.Dashboard) return;
         int hit = tiles.Hit(e.Location);
         if (!tiles.Hover(hit)) return;
         Cursor = hit == TileStrip.Empty ? Cursors.Default : Cursors.Hand;
@@ -28,6 +28,7 @@ sealed partial class ClockForm
     protected override void OnMouseLeave(EventArgs e)
     {
         base.OnMouseLeave(e);
+        HoverTask(new(-1,-1));
         Cursor = Cursors.Default;
         if (tiles.Hover(TileStrip.Empty)) RefreshTime();
     }
@@ -36,6 +37,8 @@ sealed partial class ClockForm
     {
         base.OnMouseDown(e);
         if (Leaving) return;
+        taskDown = TaskAt(e.Location);
+        if (taskDown != null) { pressed = null; return; }
         pressed = e.Button == MouseButtons.Left ? tiles.Hit(e.Location) : null;
         if (pressed is not null and not TileStrip.Empty) { tiles.Pressed = pressed; RefreshTime(); }
     }
@@ -43,6 +46,16 @@ sealed partial class ClockForm
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
+        var down = taskDown;
+        taskDown = null;
+        if (!Leaving && TaskAt(e.Location) is { } hitTask)
+        {
+            tiles.Pressed = null;
+            if (down?.Panel.Id == hitTask.Panel.Id && down.Turn == hitTask.Turn &&
+                down.Windows.FirstOrDefault()?.Handle == hitTask.Windows.FirstOrDefault()?.Handle)
+                ClickTask(hitTask,e);
+            return;
+        }
         if (!settings.Dashboard || Leaving) return;
         if (tiles.Pressed != null) { tiles.Pressed = null; RefreshTime(); }
         int hit = tiles.Hit(e.Location);
